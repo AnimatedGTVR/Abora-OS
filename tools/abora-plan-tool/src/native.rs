@@ -46,6 +46,11 @@ pub fn build(content: &str, version: &str) -> Result<String, String> {
         operations.push(operation(line).map_err(|e| format!("{}: {e}", index + 1))?);
     }
 
+    Ok(plan_json("anix", version, operations))
+}
+
+/// Plan JSON with the key order anix.sh expects; shared by every built-in frontend.
+pub fn plan_json(language: &str, version: &str, operations: Vec<Value>) -> String {
     let mut plan = Map::new();
     plan.insert(
         "planVersion".into(),
@@ -54,9 +59,9 @@ pub fn build(content: &str, version: &str) -> Result<String, String> {
             .map(Value::from)
             .unwrap_or_else(|_| Value::from(version)),
     );
-    plan.insert("language".into(), Value::from("anix"));
+    plan.insert("language".into(), Value::from(language));
     plan.insert("operations".into(), Value::Array(operations));
-    Ok(Value::Object(plan).to_string())
+    Value::Object(plan).to_string()
 }
 
 #[cfg(test)]

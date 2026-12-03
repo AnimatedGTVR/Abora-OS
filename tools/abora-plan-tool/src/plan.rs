@@ -16,6 +16,8 @@ const SET_KEYS: &[&str] = &[
     "gc.days",
     "garbageCollect.dates",
     "gc.dates",
+    "kernel",
+    "gaming.kernel",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

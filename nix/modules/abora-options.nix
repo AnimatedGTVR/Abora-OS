@@ -9,6 +9,13 @@ let
   cfg = config.abora;
   active = cfg.user.name != null;
   cachyKernel = cfg.gaming.enable && cfg.gaming.kernel == "cachyos";
+  # The Abora Gaming Kernel, pinned to a revision upstream has already built, so it comes from
+  # the binary cache instead of compiling here. Its own nixpkgs is used on purpose: overriding
+  # it misses the cache and can mismatch the patches. nix/modules/anix.nix carries the same pin
+  # for ANIX-only systems; make check keeps the two equal.
+  gamingKernelPackages =
+    (builtins.getFlake "github:XenoTechWorks/abora-gaming-kernel/c456a529bb2c3af6540257dbb1e56228dd5bdaeb")
+      .legacyPackages.x86_64-linux.linuxPackages-cachyos-latest;
   wallpaperDir =
     if builtins.pathExists ./wallpapers then ./wallpapers
     else if builtins.pathExists ../../assets/wallpapers/collection then ../../assets/wallpapers/collection
@@ -309,6 +316,29 @@ in
         environment.variables.ABORA_DEFAULT_WALLPAPER = lib.mkDefault defaultWallpaperPath;
       }
 
+    # ── Abora Gaming Kernel ────────────────────────────────────────────
+    # Outside the abora.user.name gate so it also works on NixOS systems that
+    # adopted Abora (their users stay their own).
+    (lib.mkIf cachyKernel {
+      assertions = [
+        {
+          assertion = pkgs.stdenv.hostPlatform.system == "x86_64-linux";
+          message = "abora.gaming.kernel = \"cachyos\" is only available on x86_64 for now.";
+        }
+      ];
+      # Below anything the user sets, so an existing NixOS kernel choice still wins (warned below).
+      boot.kernelPackages = lib.mkOverride 950 gamingKernelPackages;
+      warnings = lib.optional (config.boot.kernelPackages.kernel.name != gamingKernelPackages.kernel.name)
+        "abora.gaming.kernel is \"cachyos\", but another boot.kernelPackages setting overrides it (${config.boot.kernelPackages.kernel.name}). Remove that setting to use the Abora Gaming Kernel.";
+      nix.settings = {
+        extra-substituters = [ "https://cache.lantian.pub/lantian" ];
+        extra-trusted-public-keys = [ "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=" ];
+      };
+    })
+    (lib.mkIf (cfg.gaming.kernel != "default" && !cfg.gaming.enable) {
+      warnings = [ "abora.gaming.kernel is \"${cfg.gaming.kernel}\" but abora.gaming.enable is off, so the normal kernel is used." ];
+    })
+
     # Everything else requires abora.user.name to be set.
     (lib.mkIf active (lib.mkMerge [
 
@@ -378,25 +408,6 @@ in
       })
 
       # ── Gaming ─────────────────────────────────────────────────────────
-      # Pinned to a revision upstream has already built, so it comes from the binary cache
-      # instead of compiling here. Its own nixpkgs is used on purpose: overriding it misses
-      # the cache and can mismatch the patches.
-      (lib.mkIf cachyKernel {
-        assertions = [
-          {
-            assertion = pkgs.stdenv.hostPlatform.system == "x86_64-linux";
-            message = "abora.gaming.kernel = \"cachyos\" is only available on x86_64 for now.";
-          }
-        ];
-        boot.kernelPackages = lib.mkOverride 950
-          (builtins.getFlake "github:XenoTechWorks/abora-gaming-kernel/c456a529bb2c3af6540257dbb1e56228dd5bdaeb")
-            .legacyPackages.x86_64-linux.linuxPackages-cachyos-latest;
-        nix.settings = {
-          extra-substituters = [ "https://cache.lantian.pub/lantian" ];
-          extra-trusted-public-keys = [ "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=" ];
-        };
-      })
-
       (lib.mkIf cfg.gaming.enable (let
         pkgIf = enabled: name:
           lib.optionals (enabled && builtins.hasAttr name pkgs) [ pkgs.${name} ];

@@ -25,12 +25,14 @@ Linux kernel (7.3.7), from our fork of xddxdd's nix-cachyos-kernel. It is off un
    sudo abora update
    ```
 
-2. Add these lines inside the braces in `/etc/nixos/abora-local.nix`:
+2. Turn it on:
 
-   ```nix
-   abora.gaming.enable = true;
-   abora.gaming.kernel = "cachyos";
+   ```sh
+   anix set kernel cachyos
    ```
+
+   (Or add `abora.gaming.enable = true;` and `abora.gaming.kernel = "cachyos";` inside the braces
+   in `/etc/nixos/abora-local.nix`.)
 
    This also turns on Abora's gaming layer, which installs Steam, game launchers and related tools.
 
@@ -46,8 +48,8 @@ Linux kernel (7.3.7), from our fork of xddxdd's nix-cachyos-kernel. It is off un
 
 **If something goes wrong**
 
-Pick the previous generation in the boot menu. Then remove the `abora.gaming.kernel` line and run
-`sudo abora update`.
+Pick the previous generation in the boot menu. Then run `anix set kernel default` (or remove the
+`abora.gaming.kernel` line) and run `sudo abora update`.
 
 **Tell us how it went**
 

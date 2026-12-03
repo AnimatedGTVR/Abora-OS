@@ -8,6 +8,16 @@ let
   # simply no-ops rather than eval errors on a non-Abora system.
   hasAboraOptions = options ? abora && options.abora ? desktop && options.abora ? wallpaper;
   hasAboraGamingOptions = options ? abora && options.abora ? gaming;
+  # Definitions of abora.* must be left out entirely (optionalAttrs, not mkIf) when those
+  # options don't exist: NixOS rejects a definition of an undeclared option even under a
+  # false mkIf, which broke every anix.enable = true on a system without abora-options.nix.
+  # Older abora-options.nix copies have the gaming layer but no kernel option.
+  hasAboraKernelOption = hasAboraGamingOptions && options.abora.gaming ? kernel;
+  # The Abora Gaming Kernel for ANIX-only NixOS systems. Same pin as abora-options.nix,
+  # which applies it on Abora; make check keeps the two equal.
+  gamingKernelPackages =
+    (builtins.getFlake "github:XenoTechWorks/abora-gaming-kernel/c456a529bb2c3af6540257dbb1e56228dd5bdaeb")
+      .legacyPackages.x86_64-linux.linuxPackages-cachyos-latest;
 in
 {
   options.anix = {
@@ -117,6 +127,15 @@ in
     };
 
     gaming = {
+      kernel = lib.mkOption {
+        type = lib.types.nullOr (lib.types.enum [ "default" "cachyos" ]);
+        default = null;
+        description = ''
+          "cachyos" uses the Abora Gaming Kernel (CachyOS patches, x86_64 only). On Abora it
+          sets abora.gaming.kernel; on a NixOS system with only ANIX it sets the kernel itself.
+        '';
+      };
+
       enable = lib.mkOption {
         type = lib.types.nullOr lib.types.bool;
         default = null;
@@ -270,42 +289,61 @@ in
     # That's an easy trap for exactly the standalone-import use case this
     # module exists for (see docs/wiki/ANIX-Standalone.md), so make the
     # no-op visible instead of silent rather than just documenting it here.
-    (lib.mkIf (cfg.desktop != null && hasAboraOptions) {
+    (lib.optionalAttrs hasAboraOptions (lib.mkIf (cfg.desktop != null) {
       abora.desktop = lib.mkForce cfg.desktop;
-    })
-    (lib.mkIf (cfg.wallpaper != null && hasAboraOptions) {
+    }))
+    (lib.optionalAttrs hasAboraOptions (lib.mkIf (cfg.wallpaper != null) {
       abora.wallpaper = lib.mkForce cfg.wallpaper;
-    })
-    (lib.mkIf (cfg.gaming.enable != null && hasAboraGamingOptions) {
+    }))
+    (lib.optionalAttrs hasAboraGamingOptions (lib.mkIf (cfg.gaming.enable != null) {
       abora.gaming.enable = lib.mkForce cfg.gaming.enable;
+    }))
+    (lib.optionalAttrs hasAboraKernelOption (lib.mkIf (cfg.gaming.kernel != null) {
+      abora.gaming.kernel = lib.mkForce cfg.gaming.kernel;
+    }))
+    (lib.mkIf (cfg.gaming.kernel == "cachyos" && !hasAboraKernelOption) {
+      assertions = [
+        {
+          assertion = pkgs.stdenv.hostPlatform.system == "x86_64-linux";
+          message = "anix.gaming.kernel = \"cachyos\" is only available on x86_64 for now.";
+        }
+      ];
+      # Below anything the user sets, so an existing kernel choice still wins (warned below).
+      boot.kernelPackages = lib.mkOverride 950 gamingKernelPackages;
+      warnings = lib.optional (config.boot.kernelPackages.kernel.name != gamingKernelPackages.kernel.name)
+        "anix.gaming.kernel is \"cachyos\", but another boot.kernelPackages setting overrides it (${config.boot.kernelPackages.kernel.name}). Remove that setting to use the Abora Gaming Kernel.";
+      nix.settings = {
+        extra-substituters = [ "https://cache.lantian.pub/lantian" ];
+        extra-trusted-public-keys = [ "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=" ];
+      };
     })
-    (lib.mkIf (cfg.gaming.steam != null && hasAboraGamingOptions) {
+    (lib.optionalAttrs hasAboraGamingOptions (lib.mkIf (cfg.gaming.steam != null) {
       abora.gaming.steam = lib.mkForce cfg.gaming.steam;
-    })
-    (lib.mkIf (cfg.gaming.bigPictureShortcut != null && hasAboraGamingOptions) {
+    }))
+    (lib.optionalAttrs hasAboraGamingOptions (lib.mkIf (cfg.gaming.bigPictureShortcut != null) {
       abora.gaming.bigPictureShortcut = lib.mkForce cfg.gaming.bigPictureShortcut;
-    })
-    (lib.mkIf (cfg.gaming.bigPictureAutostart != null && hasAboraGamingOptions) {
+    }))
+    (lib.optionalAttrs hasAboraGamingOptions (lib.mkIf (cfg.gaming.bigPictureAutostart != null) {
       abora.gaming.bigPictureAutostart = lib.mkForce cfg.gaming.bigPictureAutostart;
-    })
-    (lib.mkIf (cfg.gaming.gamescopeSession != null && hasAboraGamingOptions) {
+    }))
+    (lib.optionalAttrs hasAboraGamingOptions (lib.mkIf (cfg.gaming.gamescopeSession != null) {
       abora.gaming.gamescopeSession = lib.mkForce cfg.gaming.gamescopeSession;
-    })
-    (lib.mkIf (cfg.gaming.controllerSupport != null && hasAboraGamingOptions) {
+    }))
+    (lib.optionalAttrs hasAboraGamingOptions (lib.mkIf (cfg.gaming.controllerSupport != null) {
       abora.gaming.controllerSupport = lib.mkForce cfg.gaming.controllerSupport;
-    })
-    (lib.mkIf (cfg.gaming.mangohud != null && hasAboraGamingOptions) {
+    }))
+    (lib.optionalAttrs hasAboraGamingOptions (lib.mkIf (cfg.gaming.mangohud != null) {
       abora.gaming.mangohud = lib.mkForce cfg.gaming.mangohud;
-    })
-    (lib.mkIf (cfg.gaming.gamemode != null && hasAboraGamingOptions) {
+    }))
+    (lib.optionalAttrs hasAboraGamingOptions (lib.mkIf (cfg.gaming.gamemode != null) {
       abora.gaming.gamemode = lib.mkForce cfg.gaming.gamemode;
-    })
-    (lib.mkIf (cfg.gaming.vulkanTools != null && hasAboraGamingOptions) {
+    }))
+    (lib.optionalAttrs hasAboraGamingOptions (lib.mkIf (cfg.gaming.vulkanTools != null) {
       abora.gaming.vulkanTools = lib.mkForce cfg.gaming.vulkanTools;
-    })
-    (lib.mkIf (cfg.gaming.launchers != null && hasAboraGamingOptions) {
+    }))
+    (lib.optionalAttrs hasAboraGamingOptions (lib.mkIf (cfg.gaming.launchers != null) {
       abora.gaming.launchers = lib.mkForce cfg.gaming.launchers;
-    })
+    }))
     (lib.mkIf (cfg.desktop != null && !hasAboraOptions) {
       warnings = [
         "anix.desktop is set to \"${cfg.desktop}\" but has no effect here: it requires abora-options.nix (part of nixosModules.installed-base) to also be imported. On a standalone anix-only system, configure your desktop environment through normal NixOS options instead."

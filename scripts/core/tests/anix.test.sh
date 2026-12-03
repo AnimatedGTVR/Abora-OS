@@ -764,6 +764,42 @@ else
   fail "runtime: e2e .anix workstation example applies through anix run"
 fi
 
+# ANIX YAML (experimental) must produce the same anix.nix as the .anix workstation example.
+tmp_anix_e2e_yaml_ws="$tmp_ok/anix-e2e-yaml-workstation"
+mkdir -p "$tmp_anix_e2e_yaml_ws"
+anix_e2e_run "examples/anix-v2/workstation.yaml" "$tmp_anix_e2e_yaml_ws" || true
+if [[ -f "$tmp_anix_e2e_yaml_ws/anix.nix" ]] && diff -q "$tmp_anix_e2e_anix_ws/anix.nix" "$tmp_anix_e2e_yaml_ws/anix.nix" >/dev/null; then
+  pass "runtime: e2e ANIX YAML workstation example matches the .anix one"
+else
+  fail "runtime: e2e ANIX YAML workstation example matches the .anix one"
+fi
+
+# `set kernel` writes the Gaming Kernel choice plus the gaming layer it needs; enable/disable are shortcuts.
+tmp_anix_kernel="$tmp_ok/anix-kernel"
+mkdir -p "$tmp_anix_kernel"
+printf 'set:\n  kernel: cachyos\n' > "$tmp_anix_kernel/plan.yaml"
+anix_e2e_run "$tmp_anix_kernel/plan.yaml" "$tmp_anix_kernel" || true
+if grep -Eq 'anix\.gaming\.kernel[[:space:]]*=[[:space:]]*"cachyos";' "$tmp_anix_kernel/anix.nix" 2>/dev/null \
+  && grep -Eq 'anix\.gaming\.enable[[:space:]]*=[[:space:]]*true;' "$tmp_anix_kernel/anix.nix" 2>/dev/null; then
+  pass "runtime: set kernel cachyos writes anix.gaming.kernel and turns on gaming"
+else
+  fail "runtime: set kernel cachyos writes anix.gaming.kernel and turns on gaming"
+fi
+printf 'disable gaming.kernel\n' > "$tmp_anix_kernel/off.anix"
+anix_e2e_run "$tmp_anix_kernel/off.anix" "$tmp_anix_kernel" || true
+if grep -Eq 'anix\.gaming\.kernel[[:space:]]*=[[:space:]]*"default";' "$tmp_anix_kernel/anix.nix" 2>/dev/null; then
+  pass "runtime: disable gaming.kernel switches back to the default kernel"
+else
+  fail "runtime: disable gaming.kernel switches back to the default kernel"
+fi
+printf 'set kernel linux-zen\n' > "$tmp_anix_kernel/bad.anix"
+if ! anix_e2e_run "$tmp_anix_kernel/bad.anix" "$tmp_anix_kernel" \
+  && grep -Eq 'anix\.gaming\.kernel[[:space:]]*=[[:space:]]*"default";' "$tmp_anix_kernel/anix.nix"; then
+  pass "runtime: set kernel refuses values other than default and cachyos"
+else
+  fail "runtime: set kernel refuses values other than default and cachyos"
+fi
+
 unset ABORA_PLAN_TOOL_BIN
 
 else

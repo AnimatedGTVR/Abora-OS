@@ -110,6 +110,28 @@ and a file form will group them into one reviewable transaction. See
 `examples/anix-v2/simple.anix` for the smallest possible plan and
 `examples/anix-v2/workstation.anix` for a multi-operation one.
 
+### ANIX YAML (experimental)
+
+The same plan in YAML, for `.yaml` and `.yml` files (or `--language yaml`). It is built in, needs
+no adapter, and goes through the same validation as every other plan:
+
+```yaml
+set:
+  hostname: everest
+  kernel: cachyos
+enable: [bluetooth, gaming.steam]
+disable:
+  - openssh
+packages:
+  add: [firefox, git]
+  remove: [vim]
+```
+
+Only a small, strict part of YAML is read: `key: value` lines, lists, and single-line plain or
+quoted values. Anchors, aliases, tags, multi-line values, `{...}` mappings and multiple documents
+are refused with an error rather than read differently from what you meant. See
+`examples/anix-v2/workstation.yaml`. `.anix` stays the main format while this is experimental.
+
 ## Delivery order
 
 1. **Done:** freeze and test the first ANIX Plan v1 operation subset.
@@ -123,6 +145,7 @@ and a file form will group them into one reviewable transaction. See
 6. **Done:** `anix language list` reports readiness with a reason (missing
    command, bad manifest, unsupported plan version), and `anix diff-plan`
    compares real current state instead of assuming every operation is new.
+7. **Experimental:** the built-in ANIX YAML frontend.
 7. **Done:** end-to-end coverage for the `simple`/`workstation` examples, plus
    failure-path tests proving invalid plans,
    malformed JSON, unresolvable languages, and failing adapters never

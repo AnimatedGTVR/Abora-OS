@@ -52,6 +52,11 @@ Then create an `anix.nix` layer such as:
 }
 ```
 
+For the Abora Gaming Kernel (experimental, x86_64 only), add `anix.gaming.kernel = "cachyos";`,
+or run `anix set kernel cachyos` and `anix apply`. If your configuration already sets
+`boot.kernelPackages`, that setting wins and the build warns you; remove it to use the Gaming
+Kernel.
+
 `anix.desktop` and `anix.wallpaper` only take effect on a full Abora
 install (they need `abora-options.nix`, part of
 `nixosModules.installed-base`, imported too) — on a standalone system

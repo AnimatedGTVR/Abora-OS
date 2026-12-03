@@ -1,9 +1,11 @@
 //! `abora-plan-tool parse|build-native --expected-version <v>`, called by anix.sh.
 //! parse: Plan JSON on stdin -> `language\t<lang>` plus `op\tfield1\tfield2` lines.
 //! build-native: ANIX Native on stdin -> Plan JSON.
+//! build-yaml: ANIX YAML (experimental) on stdin -> Plan JSON.
 
 mod native;
 mod plan;
+mod yaml;
 
 use std::io::Read;
 use std::process::ExitCode;
@@ -14,9 +16,11 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(command) = args
         .first()
-        .filter(|c| *c == "parse" || *c == "build-native")
+        .filter(|c| matches!(c.as_str(), "parse" | "build-native" | "build-yaml"))
     else {
-        eprintln!("Usage: abora-plan-tool <parse|build-native> --expected-version <version>");
+        eprintln!(
+            "Usage: abora-plan-tool <parse|build-native|build-yaml> --expected-version <version>"
+        );
         return ExitCode::from(EX_USAGE);
     };
     let expected = args
@@ -35,12 +39,12 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    let result = if command == "parse" {
-        plan::parse(&input, &expected)
+    let result = match command.as_str() {
+        "parse" => plan::parse(&input, &expected)
             .map(|p| plan::render(&p))
-            .map_err(|errors| errors.join("\n"))
-    } else {
-        native::build(&input, &expected).map(|json| json + "\n")
+            .map_err(|errors| errors.join("\n")),
+        "build-yaml" => yaml::build(&input, &expected).map(|json| json + "\n"),
+        _ => native::build(&input, &expected).map(|json| json + "\n"),
     };
     match result {
         Ok(out) => {

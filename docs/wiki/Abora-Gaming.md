@@ -81,12 +81,22 @@ Prebuilt kernels come from `cache.lantian.pub`, run by the upstream author. Enab
 means your system trusts that cache's signing key.
 
 Run `sudo abora update` first, so your system has the new option. The cache setting only takes effect after a rebuild, so pass it by hand the first time,
-or the kernel is compiled on your machine. In `/etc/nixos/abora-local.nix`:
+or the kernel is compiled on your machine. With ANIX:
+
+```sh
+anix set kernel cachyos
+```
+
+Or in `/etc/nixos/abora-local.nix`:
 
 ```nix
 abora.gaming.enable = true;
 abora.gaming.kernel = "cachyos";
 ```
+
+It also works on NixOS systems that adopted Abora, and on plain NixOS with only the ANIX module
+(`anix.gaming.kernel = "cachyos";`, see [ANIX Standalone](ANIX-Standalone.md)). On NixOS, if
+your configuration already sets `boot.kernelPackages`, yours wins and the build warns you.
 
 Then:
 
@@ -95,6 +105,8 @@ sudo nixos-rebuild boot --flake /etc/nixos#abora \
   --option extra-substituters https://cache.lantian.pub/lantian \
   --option extra-trusted-public-keys lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=
 ```
+
+On plain NixOS, use your own flake path and host name instead of `/etc/nixos#abora`.
 
 Reboot to use it. The previous generation stays in the boot menu if it does not start.
 

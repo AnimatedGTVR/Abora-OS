@@ -1016,9 +1016,20 @@ do_set() {
         garbageCollect.dates|gc.dates)
             key="garbageCollect.dates"
             ;;
+        kernel|gaming.kernel)
+            key="gaming.kernel"
+            case "$value" in
+                default) ;;
+                cachyos)
+                    # The Gaming Kernel only applies with the gaming layer on (on Abora).
+                    write_anix_raw_option "gaming.enable" "true"
+                    ;;
+                *) abora_error "Kernel must be 'default' or 'cachyos' (the Abora Gaming Kernel)."; exit 1 ;;
+            esac
+            ;;
         *)
             abora_error "Unknown key: ${key}"
-            printf '  %bSettable keys:%b hostname timezone keyboard keyboard.xkb desktop wallpaper shell gc.days gc.dates\n\n' "$ABORA_DIM" "$ABORA_NC"
+            printf '  %bSettable keys:%b hostname timezone keyboard keyboard.xkb desktop wallpaper shell gc.days gc.dates kernel\n\n' "$ABORA_DIM" "$ABORA_NC"
             exit 1
             ;;
     esac
@@ -1085,6 +1096,7 @@ feature_to_anix_key() {
         gaming.gamemode|gamemode) printf 'gaming.gamemode' ;;
         gaming.vulkan|gaming.vulkanTools|vulkan|vulkanTools) printf 'gaming.vulkanTools' ;;
         gaming.launchers|launchers) printf 'gaming.launchers' ;;
+        gaming.kernel|kernel) printf 'gaming.kernel' ;;
         garbageCollect|gc) printf 'garbageCollect.enable' ;;
         *) return 1 ;;
     esac
@@ -1157,7 +1169,7 @@ anix_gaming_dependency_keys() {
             gaming.gamescopeSession)
                 printf '%s\n' gaming.enable gaming.steam
                 ;;
-            gaming.controllerSupport|gaming.mangohud|gaming.gamemode|gaming.vulkanTools|gaming.launchers)
+            gaming.controllerSupport|gaming.mangohud|gaming.gamemode|gaming.vulkanTools|gaming.launchers|gaming.kernel)
                 printf '%s\n' gaming.enable
                 ;;
         esac
@@ -1182,8 +1194,15 @@ do_toggle() {
 
     if ! key="$(feature_to_anix_key "$name")"; then
         abora_error "Unknown feature: ${name}"
-        abora_dim_line "Known: allowUnfree experimentalNix bluetooth printing flatpak audio openssh thermald tlp gaming gaming.steam gaming.big-picture gaming.autostart gaming.gamescope gaming.controllers gaming.mangohud gaming.gamemode gaming.vulkan gaming.launchers garbageCollect"
+        abora_dim_line "Known: allowUnfree experimentalNix bluetooth printing flatpak audio openssh thermald tlp gaming gaming.steam gaming.big-picture gaming.autostart gaming.gamescope gaming.controllers gaming.mangohud gaming.gamemode gaming.vulkan gaming.launchers gaming.kernel garbageCollect"
         exit 1
+    fi
+
+    # The kernel isn't on/off but a choice: enable/disable are shortcuts for
+    # `anix set kernel cachyos|default`.
+    if [[ "$key" == "gaming.kernel" ]]; then
+        do_set kernel "$([[ "$wanted" == "true" ]] && printf 'cachyos' || printf 'default')"
+        return 0
     fi
 
     write_anix_gaming_dependencies "$wanted" "$key"
@@ -2394,6 +2413,10 @@ do_language() {
             [[ "$current" == "anix" ]] && default_marker=" (default)"
             printf '  %b%-*s  %-*s  %-*s  %-*s  %s%b\n' \
                 "$ABORA_GREEN" "$id_col" "anix" "$name_col" "ANIX Native" "$status_col" "ready" "$cmd_col" "built in" "no adapter needed${default_marker}" "$ABORA_NC"
+            default_marker=""
+            [[ "$current" == "yaml" ]] && default_marker=" (default)"
+            printf '  %b%-*s  %-*s  %-*s  %-*s  %s%b\n' \
+                "$ABORA_YELLOW" "$id_col" "yaml" "$name_col" "ANIX YAML" "$status_col" "ready" "$cmd_col" "built in" "experimental: .yaml/.yml files${default_marker}" "$ABORA_NC"
 
             local -A seen_ids=()
             local manifest=""
@@ -2433,7 +2456,7 @@ do_language() {
         use)
             local lang="${2:-}"
             [[ -n "$lang" ]] || { abora_error "Usage: anix language use <id>"; exit 1; }
-            if [[ "$lang" != "anix" ]] && ! find_language_adapter "$lang" >/dev/null; then
+            if [[ "$lang" != "anix" && "$lang" != "yaml" ]] && ! find_language_adapter "$lang" >/dev/null; then
                 abora_error "Unknown language: ${lang}"
                 abora_dim_line "Run 'anix language list' to see installed adapters."
                 exit 1
@@ -2468,6 +2491,24 @@ native_plan_from_file() {
     printf '%s\n' "$output"
 }
 
+# ANIX YAML (experimental): the same plan as a .anix file, written as a strict
+# YAML subset (sections set/enable/disable/packages). The plan tool reads it;
+# no YAML library or yq is involved. Goes through the same validation as any plan.
+yaml_plan_from_file() {
+    local file="$1"
+    require_command "$plan_tool_bin"
+    abora_warn "ANIX YAML is experimental; the .anix format stays the main one." >&2
+
+    local output="" rc=0
+    output="$("$plan_tool_bin" build-yaml --expected-version "$anix_plan_version" < "$file" 2>&1)" || rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+        abora_error "${file}:${output}"
+        exit 1
+    fi
+
+    printf '%s\n' "$output"
+}
+
 # Resolves a source file to a Plan JSON string, either via the ANIX Native
 # parser or by shelling out to an installed adapter's command. Adapters run
 # as the invoking user (never run_as_root) and only their stdout is treated
@@ -2482,12 +2523,17 @@ plan_from_source_file() {
     if [[ -z "$selector" ]]; then
         case "$file" in
             *.anix) native_plan_from_file "$file"; return 0 ;;
+            *.yaml|*.yml) yaml_plan_from_file "$file"; return 0 ;;
             *.*) selector=".${file##*.}" ;;
             *) abora_error "Cannot infer a language for '${file}' — pass --language."; exit 1 ;;
         esac
     fi
     if [[ "$selector" == "anix" ]]; then
         native_plan_from_file "$file"
+        return 0
+    fi
+    if [[ "$selector" == "yaml" ]]; then
+        yaml_plan_from_file "$file"
         return 0
     fi
 
@@ -2733,7 +2779,15 @@ do_diff_plan() {
                 wanted="$([[ "$op" == "enable" ]] && printf 'true' || printf 'false')"
                 current_bool=""
                 if anix_key="$(feature_to_anix_key "$field1")"; then
-                    current_bool="$(read_anix_bool_option "$anix_key")"
+                    if [[ "$anix_key" == "gaming.kernel" ]]; then
+                        # A choice, not a boolean: "cachyos" reads as enabled.
+                        case "$(read_anix_option gaming.kernel)" in
+                            cachyos) current_bool="true" ;;
+                            default) current_bool="false" ;;
+                        esac
+                    else
+                        current_bool="$(read_anix_bool_option "$anix_key")"
+                    fi
                 fi
                 if [[ -z "$current_bool" ]]; then
                     label="$([[ "$wanted" == "true" ]] && printf 'ADD' || printf 'REMOVE')"
@@ -3285,6 +3339,7 @@ usage() {
     printf '  %banix set keyboard.xkb <value>%b\n' "$ABORA_CYAN" "$ABORA_NC"
     printf '  %banix set desktop <value>%b\n' "$ABORA_CYAN" "$ABORA_NC"
     printf '  %banix set wallpaper <value>%b\n' "$ABORA_CYAN" "$ABORA_NC"
+    printf '  %banix set kernel <default|cachyos>%b\n' "$ABORA_CYAN" "$ABORA_NC"
     abora_dim_line "  Update a simple ANIX setting."
     printf '\n'
     printf '  %banix enable <feature>%b / %banix disable <feature>%b\n' "$ABORA_CYAN" "$ABORA_NC" "$ABORA_CYAN" "$ABORA_NC"
@@ -3368,6 +3423,7 @@ do_learn() {
     printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix enable flatpak" "$ABORA_NC" "enable a feature"
     printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix enable gaming.steam" "$ABORA_NC" "enable gaming, Steam, and controller support"
     printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix enable gaming.big-picture" "$ABORA_NC" "enable the Steam Big Picture shortcut"
+    printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix set kernel cachyos" "$ABORA_NC" "use the Abora Gaming Kernel (experimental)"
     printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix disable openssh" "$ABORA_NC" "disable a feature"
     abora_card_end
     printf '\n'
@@ -3393,6 +3449,7 @@ do_learn() {
     abora_card_start "ANIX v2 Languages"
     printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix language list" "$ABORA_NC" "show .anix and any custom adapters"
     printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix run workstation.anix" "$ABORA_NC" "run a .anix file as one ANIX transaction"
+    printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix run workstation.yaml" "$ABORA_NC" "the same in YAML (experimental)"
     printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix diff-plan plan.json" "$ABORA_NC" "preview a plan before applying it"
     abora_card_end
     printf '\n'

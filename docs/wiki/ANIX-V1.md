@@ -80,3 +80,23 @@ anix apply
 ```
 
 These write `anix.gaming.*` options, which forward into `abora.gaming.*` when the Abora options module is imported.
+
+### Abora Gaming Kernel (experimental)
+
+```sh
+anix set kernel cachyos    # or: anix enable gaming.kernel
+anix set kernel default    # or: anix disable gaming.kernel
+anix apply
+```
+
+This writes `anix.gaming.kernel` (and `anix.gaming.enable = true`, which the kernel needs on
+Abora). On a NixOS system with only ANIX, it sets the kernel directly. See
+[Abora Gaming](Abora-Gaming.md#abora-gaming-kernel-opt-in-experimental).
+
+## Where the configuration lives
+
+- `/etc/nixos/anix.nix`: the settings `anix set`, `enable`, `disable` and `package` write
+  (`anix.hostname`, `anix.gaming.kernel`, ...). This is the ANIX config.
+- `/etc/nixos/.anix/`: ANIX's own snapshots and tool preferences, not system settings.
+- `.anix` and `.yaml` files such as `workstation.anix` are plans: a list of changes that
+  `anix run` applies to `anix.nix` in one go. They can live anywhere.

@@ -136,7 +136,25 @@ def updater_sync(ctx: Context) -> None:
     ).run(ctx)
 
 
+def gaming_kernel_pin(ctx: Context) -> None:
+    """abora-options.nix (Abora) and anix.nix (ANIX-only NixOS) pin the same Abora Gaming Kernel."""
+    import re
+
+    pattern = re.compile(r'getFlake "(github:XenoTechWorks/abora-gaming-kernel/[0-9a-f]{40})"')
+    pins = {
+        name: pattern.findall((ctx.repo / name).read_text())
+        for name in ("nix/modules/abora-options.nix", "nix/modules/anix.nix")
+    }
+    found = [pin for found in pins.values() for pin in found]
+    name = "static: abora-options.nix and anix.nix pin the same Abora Gaming Kernel revision"
+    if all(len(found) == 1 for found in pins.values()) and len(set(found)) == 1:
+        ctx.ok(name)
+    else:
+        ctx.fail(f"{name} (found {pins})")
+
+
 def run(ctx: Context) -> None:
     branding(ctx)
+    gaming_kernel_pin(ctx)
     pure_eval(ctx)
     updater_sync(ctx)

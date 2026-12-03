@@ -1,0 +1,14 @@
+# The workstation plan in ANIX YAML (experimental). Run it with: anix run workstation.yaml
+set:
+  hostname: everest-workstation
+enable:
+  - bluetooth
+  - gaming
+  - gaming.steam
+  - gaming.big-picture
+  - gaming.controllers
+  - gaming.mangohud
+  - gaming.gamemode
+  - gaming.launchers
+packages:
+  add: [firefox, git]
