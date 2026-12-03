@@ -7,7 +7,11 @@ Linux kernel (7.3.7), from our fork of xddxdd's nix-cachyos-kernel. It is off un
 
 - It has **not been boot-tested on Abora yet**. Don't try it on a machine you can't afford to fix.
 - Edge is our untested branch. Switching to it brings every other Edge change too, not only this kernel.
-- 64-bit Intel and AMD PCs only. **No ARM and no NVIDIA driver support yet.**
+- 64-bit Intel and AMD PCs only. No ARM (Abora's ARM
+  support is planned for v5.0, which is a long way off).
+- **NVIDIA is experimental** and needs a GTX 16-series, RTX 20-series or newer card. Prefer
+  `abora.gpu = "nvidia-open"`; with `"nvidia"` your PC compiles the driver module itself. The driver
+  files also come from the cache described below.
 - Prebuilt kernels come from `cache.lantian.pub`, run by the upstream author. Turning this on means
   your system trusts that cache.
 

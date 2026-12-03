@@ -8,6 +8,7 @@
 let
   cfg = config.abora;
   active = cfg.user.name != null;
+  cachyKernel = cfg.gaming.enable && cfg.gaming.kernel == "cachyos";
   wallpaperDir =
     if builtins.pathExists ./wallpapers then ./wallpapers
     else if builtins.pathExists ../../assets/wallpapers/collection then ../../assets/wallpapers/collection
@@ -195,7 +196,7 @@ in
         default = "default";
         description = ''
           "cachyos" uses the Abora Gaming Kernel (CachyOS patches) when abora.gaming.enable
-          is on. x86_64 only, and not yet supported with the NVIDIA driver.
+          is on. x86_64 only. NVIDIA support is experimental.
         '';
       };
       enable = lib.mkOption {
@@ -358,13 +359,15 @@ in
         # an NVIDIA system couldn't install or rebuild (found testing gate row 5). NVIDIA machines follow the
         # long-term kernel instead of linuxPackages_latest. Above installed-base's mkDefault, below anything
         # the user sets.
-        boot.kernelPackages = lib.mkOverride 900 pkgs.linuxPackages;
+        # The Gaming Kernel brings its own, newer driver, so it doesn't need the fallback.
+        boot.kernelPackages = lib.mkIf (!cachyKernel) (lib.mkOverride 900 pkgs.linuxPackages);
         services.xserver.videoDrivers = lib.mkDefault [ "nvidia" ];
         hardware.nvidia = {
           modesetting.enable = true;
           open = cfg.gpu == "nvidia-open";
           nvidiaSettings = true;
-          package = config.boot.kernelPackages.nvidiaPackages.stable;
+          # With the Gaming Kernel, "latest" is the driver upstream has built and cached.
+          package = config.boot.kernelPackages.nvidiaPackages.${if cachyKernel then "latest" else "stable"};
         };
       })
       (lib.mkIf (cfg.gpu == "amdgpu") {
@@ -378,15 +381,11 @@ in
       # Pinned to a revision upstream has already built, so it comes from the binary cache
       # instead of compiling here. Its own nixpkgs is used on purpose: overriding it misses
       # the cache and can mismatch the patches.
-      (lib.mkIf (cfg.gaming.enable && cfg.gaming.kernel == "cachyos") {
+      (lib.mkIf cachyKernel {
         assertions = [
           {
             assertion = pkgs.stdenv.hostPlatform.system == "x86_64-linux";
             message = "abora.gaming.kernel = \"cachyos\" is only available on x86_64 for now.";
-          }
-          {
-            assertion = cfg.gpu != "nvidia" && cfg.gpu != "nvidia-open";
-            message = "abora.gaming.kernel = \"cachyos\" is not yet supported with the NVIDIA driver.";
           }
         ];
         boot.kernelPackages = lib.mkOverride 950

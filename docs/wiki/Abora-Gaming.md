@@ -70,7 +70,9 @@ abora.gaming = {
 [Abora Gaming Kernel](https://github.com/XenoTechWorks/abora-gaming-kernel) is Abora's fork of
 [xddxdd/nix-cachyos-kernel](https://github.com/xddxdd/nix-cachyos-kernel). It is off by default.
 
-Limits: x86_64 only, no NVIDIA driver support yet.
+Limits: x86_64 only. NVIDIA support is experimental: it uses driver 620.73.04, which does not
+support GTX 10-series or older cards. `abora.gpu = "nvidia-open"` is the better-cached choice;
+with `"nvidia"` the kernel module is compiled on your machine.
 
 Prebuilt kernels come from `cache.lantian.pub`, run by the upstream author. Enabling the kernel
 means your system trusts that cache's signing key.
