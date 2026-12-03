@@ -5,7 +5,8 @@ Linux kernel (7.3.7), from our fork of xddxdd's nix-cachyos-kernel. It is off un
 
 **Read this first**
 
-- It has **not been boot-tested on Abora yet**. Don't try it on a machine you can't afford to fix.
+- It has been **tested in a VM, not yet on real hardware**. Don't try it on a machine you can't
+  afford to fix.
 - Edge is our untested branch. Switching to it brings every other Edge change too, not only this kernel.
 - 64-bit Intel and AMD PCs only. No ARM (Abora's ARM
   support is planned for v5.0, which is a long way off).
@@ -53,5 +54,5 @@ Pick the previous generation in the boot menu. Then run `anix set kernel default
 
 **Tell us how it went**
 
-Open an issue at https://github.com/AnimatedGTVR/Abora-OS/issues with your CPU, GPU, whether it
+Open an issue at https://github.com/AnimatedGTVR/Abora-OS/issues with your CPU, **your GPU (NVIDIA, AMD or Intel, and the model)**, whether it
 booted, and anything that broke.
