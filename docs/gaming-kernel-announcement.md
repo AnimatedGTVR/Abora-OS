@@ -1,0 +1,50 @@
+# Try the Abora Gaming Kernel (experimental, Edge only)
+
+The **Abora Gaming Kernel** is now available to try on the Edge channel. It is a CachyOS-patched
+Linux kernel (7.3.7), from our fork of xddxdd's nix-cachyos-kernel. It is off unless you turn it on.
+
+**Read this first**
+
+- It has **not been boot-tested on Abora yet**. Don't try it on a machine you can't afford to fix.
+- Edge is our untested branch. Switching to it brings every other Edge change too, not only this kernel.
+- 64-bit Intel and AMD PCs only. **No ARM and no NVIDIA driver support yet.**
+- Prebuilt kernels come from `cache.lantian.pub`, run by the upstream author. Turning this on means
+  your system trusts that cache.
+
+**Turn it on**
+
+1. Switch to Edge and update:
+
+   ```sh
+   sudo abora channel set edge
+   sudo abora update
+   ```
+
+2. Add these lines inside the braces in `/etc/nixos/abora-local.nix`:
+
+   ```nix
+   abora.gaming.enable = true;
+   abora.gaming.kernel = "cachyos";
+   ```
+
+   This also turns on Abora's gaming layer, which installs Steam, game launchers and related tools.
+
+3. Build it. The extra options fetch the kernel instead of compiling it on your PC:
+
+   ```sh
+   sudo nixos-rebuild boot --flake /etc/nixos#abora \
+     --option extra-substituters https://cache.lantian.pub/lantian \
+     --option extra-trusted-public-keys lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=
+   ```
+
+4. Reboot, then run `uname -r`. The result should mention `cachyos`.
+
+**If something goes wrong**
+
+Pick the previous generation in the boot menu. Then remove the `abora.gaming.kernel` line and run
+`sudo abora update`.
+
+**Tell us how it went**
+
+Open an issue at https://github.com/AnimatedGTVR/Abora-OS/issues with your CPU, GPU, whether it
+booted, and anything that broke.

@@ -190,6 +190,14 @@ in
     };
 
     gaming = {
+      kernel = lib.mkOption {
+        type = lib.types.enum [ "default" "cachyos" ];
+        default = "default";
+        description = ''
+          "cachyos" uses the Abora Gaming Kernel (CachyOS patches) when abora.gaming.enable
+          is on. x86_64 only, and not yet supported with the NVIDIA driver.
+        '';
+      };
       enable = lib.mkOption {
         type = lib.types.bool;
         default = false;
@@ -367,6 +375,29 @@ in
       })
 
       # ── Gaming ─────────────────────────────────────────────────────────
+      # Pinned to a revision upstream has already built, so it comes from the binary cache
+      # instead of compiling here. Its own nixpkgs is used on purpose: overriding it misses
+      # the cache and can mismatch the patches.
+      (lib.mkIf (cfg.gaming.enable && cfg.gaming.kernel == "cachyos") {
+        assertions = [
+          {
+            assertion = pkgs.stdenv.hostPlatform.system == "x86_64-linux";
+            message = "abora.gaming.kernel = \"cachyos\" is only available on x86_64 for now.";
+          }
+          {
+            assertion = cfg.gpu != "nvidia" && cfg.gpu != "nvidia-open";
+            message = "abora.gaming.kernel = \"cachyos\" is not yet supported with the NVIDIA driver.";
+          }
+        ];
+        boot.kernelPackages = lib.mkOverride 950
+          (builtins.getFlake "github:XenoTechWorks/abora-gaming-kernel/c456a529bb2c3af6540257dbb1e56228dd5bdaeb")
+            .legacyPackages.x86_64-linux.linuxPackages-cachyos-latest;
+        nix.settings = {
+          extra-substituters = [ "https://cache.lantian.pub/lantian" ];
+          extra-trusted-public-keys = [ "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=" ];
+        };
+      })
+
       (lib.mkIf cfg.gaming.enable (let
         pkgIf = enabled: name:
           lib.optionals (enabled && builtins.hasAttr name pkgs) [ pkgs.${name} ];

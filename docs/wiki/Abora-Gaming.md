@@ -65,6 +65,34 @@ abora.gaming = {
 
 `launchers = true` installs supported desktop launchers when they are present in the selected nixpkgs set.
 
+## Abora Gaming Kernel (opt-in, experimental)
+
+[Abora Gaming Kernel](https://github.com/XenoTechWorks/abora-gaming-kernel) is Abora's fork of
+[xddxdd/nix-cachyos-kernel](https://github.com/xddxdd/nix-cachyos-kernel). It is off by default.
+
+Limits: x86_64 only, no NVIDIA driver support yet.
+
+Prebuilt kernels come from `cache.lantian.pub`, run by the upstream author. Enabling the kernel
+means your system trusts that cache's signing key.
+
+Run `sudo abora update` first, so your system has the new option. The cache setting only takes effect after a rebuild, so pass it by hand the first time,
+or the kernel is compiled on your machine. In `/etc/nixos/abora-local.nix`:
+
+```nix
+abora.gaming.enable = true;
+abora.gaming.kernel = "cachyos";
+```
+
+Then:
+
+```sh
+sudo nixos-rebuild boot --flake /etc/nixos#abora \
+  --option extra-substituters https://cache.lantian.pub/lantian \
+  --option extra-trusted-public-keys lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=
+```
+
+Reboot to use it. The previous generation stays in the boot menu if it does not start.
+
 ## Packages
 
 Core:
