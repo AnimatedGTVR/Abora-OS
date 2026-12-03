@@ -2416,7 +2416,7 @@ do_language() {
             default_marker=""
             [[ "$current" == "yaml" ]] && default_marker=" (default)"
             printf '  %b%-*s  %-*s  %-*s  %-*s  %s%b\n' \
-                "$ABORA_YELLOW" "$id_col" "yaml" "$name_col" "ANIX YAML" "$status_col" "ready" "$cmd_col" "built in" "experimental: .yaml/.yml files${default_marker}" "$ABORA_NC"
+                "$ABORA_YELLOW" "$id_col" "yaml" "$name_col" "ANIX YAML" "$status_col" "ready" "$cmd_col" "built in" "UNSTABLE, experimental: .yaml/.yml files${default_marker}" "$ABORA_NC"
 
             local -A seen_ids=()
             local manifest=""
@@ -2462,6 +2462,7 @@ do_language() {
                 exit 1
             fi
             anix_config_set "language" "$lang"
+            [[ "$lang" == "yaml" ]] && abora_warn "ANIX YAML is experimental and unstable. Bugs will only be fixed in future patches or Abora OS v5.0. Use .anix files for anything important."
             abora_success "Default language set to '${lang}'."
             printf '\n'
             ;;
@@ -2497,7 +2498,7 @@ native_plan_from_file() {
 yaml_plan_from_file() {
     local file="$1"
     require_command "$plan_tool_bin"
-    abora_warn "ANIX YAML is experimental; the .anix format stays the main one." >&2
+    abora_warn "ANIX YAML is experimental and unstable. Bugs will only be fixed in future patches or Abora OS v5.0. Use .anix files for anything important." >&2
 
     local output="" rc=0
     output="$("$plan_tool_bin" build-yaml --expected-version "$anix_plan_version" < "$file" 2>&1)" || rc=$?
@@ -3449,7 +3450,7 @@ do_learn() {
     abora_card_start "ANIX v2 Languages"
     printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix language list" "$ABORA_NC" "show .anix and any custom adapters"
     printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix run workstation.anix" "$ABORA_NC" "run a .anix file as one ANIX transaction"
-    printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix run workstation.yaml" "$ABORA_NC" "the same in YAML (experimental)"
+    printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix run workstation.yaml" "$ABORA_NC" "the same in YAML (experimental, unstable)"
     printf '  %b│%b  %b%-40s%b %s\n' "$ABORA_BLUE" "$ABORA_NC" "$ABORA_CYAN" "anix diff-plan plan.json" "$ABORA_NC" "preview a plan before applying it"
     abora_card_end
     printf '\n'

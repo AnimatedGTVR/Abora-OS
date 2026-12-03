@@ -1,4 +1,6 @@
-# The workstation plan in ANIX YAML (experimental). Run it with: anix run workstation.yaml
+# The workstation plan in ANIX YAML. Run it with: anix run workstation.yaml
+# WARNING: ANIX YAML is experimental and unstable. Bugs will only be fixed in future patches
+# or Abora OS v5.0. Use workstation.anix for anything important.
 set:
   hostname: everest-workstation
 enable:

@@ -1,4 +1,5 @@
-//! ANIX YAML (experimental): the same plan as ANIX Native, written as YAML.
+//! ANIX YAML (experimental, unstable): the same plan as ANIX Native, written as YAML.
+//! Bugs are fixed in future patches or v5.0, not right away; anix.sh tells users so.
 //!
 //! ```yaml
 //! set:

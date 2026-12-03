@@ -112,6 +112,10 @@ and a file form will group them into one reviewable transaction. See
 
 ### ANIX YAML (experimental)
 
+> [!WARNING]
+> **ANIX YAML is experimental and unstable.** Bugs will only be fixed in future patches or in
+> Abora OS v5.0, not right away. Use `.anix` files for anything important.
+
 The same plan in YAML, for `.yaml` and `.yml` files (or `--language yaml`). It is built in, needs
 no adapter, and goes through the same validation as every other plan:
 
@@ -145,7 +149,7 @@ are refused with an error rather than read differently from what you meant. See
 6. **Done:** `anix language list` reports readiness with a reason (missing
    command, bad manifest, unsupported plan version), and `anix diff-plan`
    compares real current state instead of assuming every operation is new.
-7. **Experimental:** the built-in ANIX YAML frontend.
+7. **Experimental, unstable:** the built-in ANIX YAML frontend. Fixes come in future patches or v5.0.
 7. **Done:** end-to-end coverage for the `simple`/`workstation` examples, plus
    failure-path tests proving invalid plans,
    malformed JSON, unresolvable languages, and failing adapters never
