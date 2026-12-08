@@ -794,6 +794,14 @@ store_free_gib() {
     printf '%s\n' "$((available_kb / 1024 / 1024))"
 }
 
+# Keep working system generations available if the next update fails.
+show_safe_cleanup_advice() {
+    abora_dim_line "Free non-Nix space first: move or remove unneeded downloads and ISOs, or empty Trash."
+    abora_dim_line "Then reclaim unused Nix store space without deleting generations: sudo nix-collect-garbage"
+    abora_dim_line "Avoid --delete-old (-d) before updating: it removes old generations you may need for rollback."
+    abora_dim_line "If space is still low, keep at least one known-good rollback generation."
+}
+
 show_update_space_status() {
     local path="${1:-/nix/store}"
     local available_gib=""
@@ -803,7 +811,7 @@ show_update_space_status() {
     [[ -n "$available_gib" ]] || return 0
     if [[ "$available_gib" -lt "$warn_gib" ]]; then
         abora_warn "Nix store free space is low: ${available_gib} GiB available near ${path}."
-        abora_dim_line "If the rebuild fails with a /nix/store create error, run: sudo nix-collect-garbage -d"
+        show_safe_cleanup_advice
     else
         abora_info "Nix store free space: ${available_gib} GiB available near ${path}."
     fi
@@ -826,8 +834,7 @@ require_minimum_free_space() {
     if [[ "$available_gib" -lt "$critical_gib" ]]; then
         abora_error "Only ${available_gib} GiB free near ${path} -- too low to safely build."
         abora_dim_line "A build/rebuild at this point would very likely fail after a long time instead of quickly."
-        abora_dim_line "Free space first: sudo nix-collect-garbage -d"
-        abora_dim_line "If that also fails with 'disk is full', free non-Nix space first (old ISOs, Downloads, Trash, VM snapshots)."
+        show_safe_cleanup_advice
         abora_dim_line "Then retry: sudo abora update"
         return 1
     fi
@@ -845,9 +852,7 @@ explain_update_failure() {
         printf '\n'
         abora_warn "Disk space or the Nix database appears full."
         abora_dim_line "Check: df -h /nix/store / /tmp"
-        abora_dim_line "Free non-Nix space first if garbage collection cannot commit."
-        abora_dim_line "Good targets: old ISO files, Downloads, Trash, VM snapshots, and stale package caches."
-        abora_dim_line "Then run: sudo nix-collect-garbage -d"
+        show_safe_cleanup_advice
         abora_dim_line "Then retry: sudo abora update"
         printf '\n'
     fi
@@ -866,7 +871,7 @@ explain_update_failure() {
         abora_warn "Nix could not create or finish a store path."
         abora_dim_line "This is usually low disk space, a read-only/busy Nix store, or earlier builder failure noise."
         abora_dim_line "Check: df -h /nix/store / /tmp"
-        abora_dim_line "Free space: sudo nix-collect-garbage -d"
+        show_safe_cleanup_advice
         abora_dim_line "Then retry: sudo abora update"
         printf '\n'
     fi
@@ -887,7 +892,7 @@ explain_step_failure() {
         abora_warn "This step was still running after $(( step_timeout / 60 )) minutes, so it was stopped."
         abora_dim_line "This usually means Nix got stuck retrying a fetch/copy, often because free space ran out mid-build."
         abora_dim_line "Check: df -h /nix/store /"
-        abora_dim_line "Free space: sudo nix-collect-garbage -d"
+        show_safe_cleanup_advice
         abora_dim_line "Then retry: sudo abora update"
         printf '\n'
         return 0

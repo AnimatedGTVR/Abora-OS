@@ -504,7 +504,8 @@ error: Cannot build '/nix/store/1xp6ll0yg3f325f3vnfnqwbq2z70kr10-etc.drv'.
 error: cannot create '/nix/store/irbl4jlxqfv7ylq2cmlk2424xf885aa7-unit-path'
 EOF
 
-sed -n '/^explain_update_failure() {/,/^}$/p' scripts/abora-update.sh > "$tmp_update_store_funcs"
+sed -n -e '/^show_safe_cleanup_advice() {/,/^}$/p' \
+  -e '/^explain_update_failure() {/,/^}$/p' scripts/abora-update.sh > "$tmp_update_store_funcs"
 
 set +e
 
@@ -528,7 +529,9 @@ rm -rf "$tmp_update_store_fail"
 if [[ "$update_store_diag_status" -eq 0 ]] \
   && grep -q 'Nix could not create or finish a store path' <<<"$update_store_diag_out" \
   && grep -q 'df -h /nix/store / /tmp' <<<"$update_store_diag_out" \
-  && grep -q 'sudo nix-collect-garbage -d' <<<"$update_store_diag_out" \
+  && grep -q 'sudo nix-collect-garbage$' <<<"$update_store_diag_out" \
+  && grep -q 'you may need for rollback' <<<"$update_store_diag_out" \
+  && ! grep -Fq -- 'sudo nix-collect-garbage -d' <<<"$update_store_diag_out" \
   && grep -q 'show_update_space_status /nix/store' scripts/abora-update.sh; then
   pass "runtime: updater explains Nix store create failures"
 else
@@ -547,7 +550,8 @@ fatal: cannot copy '/nix/store/bcnisk3ydfgv26v2gw321ky24g00yww2-git-2.49.0'
 error: committing transaction: database or disk is full, database or disk is full (in '/nix/var/nix/db/db.sqlite')
 EOF
 
-sed -n '/^explain_update_failure() {/,/^}$/p' scripts/abora-update.sh > "$tmp_update_disk_full_funcs"
+sed -n -e '/^show_safe_cleanup_advice() {/,/^}$/p' \
+  -e '/^explain_update_failure() {/,/^}$/p' scripts/abora-update.sh > "$tmp_update_disk_full_funcs"
 
 set +e
 
@@ -572,7 +576,9 @@ if [[ "$update_disk_full_diag_status" -eq 0 ]] \
   && grep -q 'Disk space or the Nix database appears full' <<<"$update_disk_full_diag_out" \
   && grep -q 'df -h /nix/store / /tmp' <<<"$update_disk_full_diag_out" \
   && grep -q 'Free non-Nix space first' <<<"$update_disk_full_diag_out" \
-  && grep -q 'sudo nix-collect-garbage -d' <<<"$update_disk_full_diag_out" \
+  && grep -q 'sudo nix-collect-garbage$' <<<"$update_disk_full_diag_out" \
+  && grep -q 'you may need for rollback' <<<"$update_disk_full_diag_out" \
+  && ! grep -Fq -- 'sudo nix-collect-garbage -d' <<<"$update_disk_full_diag_out" \
   && grep -q 'explain_update_failure "/tmp/abora-update-sync.log"' scripts/abora-update.sh \
   && grep -q 'explain_update_failure "/tmp/abora-update-flake.log"' scripts/abora-update.sh; then
   pass "runtime: updater explains disk-full sync and flake failures"
