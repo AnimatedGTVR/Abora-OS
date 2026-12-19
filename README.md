@@ -43,7 +43,7 @@ Built on NixOS, Abora combines declarative configuration, reproducible builds, a
 
 | Feature | Description |
 | --- | --- |
-| **Desktop Freedom** | COSMIC, GNOME, KDE Plasma, Hyprland, XFCE, and more |
+| **Desktop Freedom** | COSMIC, GNOME, KDE Plasma, Hyprland, XFCE, and more; CaliDE (planned preview) |
 | **NixOS Foundation** | Declarative configuration and reproducible builds |
 | **ANIX** | Tools for system management, updates, and recovery |
 | **Rollback** | Restore previous system generations |
