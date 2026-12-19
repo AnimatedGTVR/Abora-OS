@@ -23,6 +23,7 @@
         abora-installer = final.callPackage ./nix/pkgs/abora-installer.nix {};
         abora-trailer = final.callPackage ./nix/pkgs/abora-trailer.nix {};
         pairo = final.callPackage ./nix/pkgs/pairo.nix {};
+        calide = import ./nix/pkgs/calide { system = final.stdenv.hostPlatform.system; };
       };
 
       pkgs = import nixpkgs {
@@ -92,6 +93,8 @@
         abora-plan-tool = pkgs.abora-plan-tool;
         abora-grab = pkgs.abora-grab;
         pairo = pkgs.pairo;
+        calide = pkgs.calide;
+        sookie = pkgs.calide.sookie;
 
         default = self.nixosConfigurations.abora-live.config.system.build.isoImage;
       };

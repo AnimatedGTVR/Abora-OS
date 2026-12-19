@@ -74,7 +74,7 @@ let
   } ''
     mkdir -p "$out"
     for root in ${pkgs.gsettings-desktop-schemas}/share ${sookie}/share; do
-      find -L "$root" -type f -name '*.gschema.xml' -exec cp -L '{}' "$out/" \;
+      find -L "$root" -type f \( -name '*.gschema.xml' -o -name '*.enums.xml' \) -exec cp -L '{}' "$out/" \;
     done
     cp ${src}/data/10_calide.gschema.override "$out/"
     glib-compile-schemas --strict "$out"

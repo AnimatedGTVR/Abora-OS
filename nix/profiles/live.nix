@@ -715,6 +715,7 @@ in
       "abora/pkgs/abora-update.nix".source = ../pkgs/abora-update.nix;
       "abora/pkgs/abora-plan-tool.nix".source = ../pkgs/abora-plan-tool.nix;
       "abora/pkgs/abora-grab.nix".source = ../pkgs/abora-grab.nix;
+      "abora/pkgs/calide".source = ../pkgs/calide;
       "abora/abora-update".source = ../../tools/abora-update;
       "abora/plan-tool".source = ../../tools/abora-plan-tool;
       "abora/grab".source = ../../tools/abora-grab;

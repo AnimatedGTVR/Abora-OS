@@ -2743,6 +2743,10 @@ write_branding_assets() {
     if [[ -f /etc/abora/pkgs/abora-grab.nix ]]; then
         cp /etc/abora/pkgs/abora-grab.nix "${root}/etc/nixos/abora/pkgs/abora-grab.nix"
     fi
+    if [[ -d /etc/abora/pkgs/calide ]]; then
+        mkdir -p "${root}/etc/nixos/abora/pkgs/calide"
+        cp -a /etc/abora/pkgs/calide/. "${root}/etc/nixos/abora/pkgs/calide/"
+    fi
     cp_required /etc/abora/target-flake.lock "${root}/etc/nixos/abora/target-flake.lock"
     if [[ -f /etc/abora/nixos-stable ]]; then
         cp /etc/abora/nixos-stable "${root}/etc/nixos/abora/nixos-stable"
@@ -2807,6 +2811,8 @@ write_branding_assets() {
             abora/abora-options.nix \
             abora/installed-base.nix \
             abora/desktops/mangowm.nix \
+            abora/desktops/calide.nix \
+            abora/pkgs/calide \
             abora/repair-flake-purity.sh; do
             git -C "${root}/etc/nixos" add "$_branding_git_path" 2>/dev/null || true
         done

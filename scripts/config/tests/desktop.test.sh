@@ -24,6 +24,20 @@ else
   pass "runtime: desktop package/config split"
 fi
 
+cali_config="$(abora_desktop_config_block calide us abora)"
+cali_packages="$(abora_desktop_package_block calide)"
+abora_sync_desktop_label calide
+if abora_supported_desktop_profiles | grep -Fxq calide \
+  && [[ "$desktop_label" == "CaliDE (preview)" ]] \
+  && grep -q 'defaultSession = "cali"' <<<"$cali_config" \
+  && grep -q 'sessionPackages = \[ pkgs.calide \]' <<<"$cali_config" \
+  && ! grep -q 'environment.systemPackages' <<<"$cali_config" \
+  && grep -qw calide <<<"$cali_packages"; then
+  pass "runtime: CaliDE preview profile exposes a native session"
+else
+  fail "runtime: CaliDE preview profile is incomplete"
+fi
+
 # abora-desktop-preview.sh is the standalone-user path onto the exact same
 # abora_desktop_config_block/abora_desktop_package_block functions just
 # exercised above, so verify its own arg handling/output plumbing works

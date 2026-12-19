@@ -91,6 +91,7 @@ STAGED_FLAT_DIRS = (
 # (repo directory, staged directory): whole trees, symlinks kept.
 STAGED_TREES = (
     ("nix/modules/desktops", "desktops"),
+    ("nix/pkgs/calide", "pkgs/calide"),
     ("tools/abora-update", "abora-update"),
 )
 

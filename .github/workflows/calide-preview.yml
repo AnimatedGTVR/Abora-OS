@@ -38,7 +38,7 @@ jobs:
       - name: Build native CaliDE and Sookie
         run: |
           set -euxo pipefail
-          nix build --impure --print-build-logs --expr 'import ./nix/pkgs/calide {}'
+          nix build --print-build-logs .#calide
           test -x result/bin/cali-compositor
           test -x result/bin/cali-session
           test -x result/bin/cali-settings
@@ -47,9 +47,14 @@ jobs:
       - name: Check Sookie-linked compositor
         run: |
           set -euxo pipefail
-          ldd result/bin/.cali-compositor-wrapped | tee /tmp/cali-ldd.txt
+          binary=result/bin/.cali-compositor-wrapped
+          interpreter=$(readelf -l "$binary" | sed -n 's/.*Requesting program interpreter: \(.*\)]/\1/p')
+          test -x "$interpreter"
+          "$interpreter" --list "$binary" | tee /tmp/cali-ldd.txt
           grep -q libsookie-52 /tmp/cali-ldd.txt
           ! grep -q 'not found' /tmp/cali-ldd.txt
+      - name: Evaluate desktop profiles
+        run: make check-desktops
       - name: Upload source pins
         if: always()
         uses: actions/upload-artifact@v7
