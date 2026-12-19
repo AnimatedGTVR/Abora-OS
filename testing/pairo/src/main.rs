@@ -1,9 +1,7 @@
-#[cfg(test)]
 mod broker;
-#[cfg(test)]
 mod pairing;
-#[cfg(test)]
 mod token;
+mod web;
 
 use std::{env, fs, process::{Command, ExitCode, Stdio}, thread, time::{Duration, Instant}};
 
@@ -45,7 +43,7 @@ fn distro_id(text: &str) -> &str {
 
 fn applicable(findings: &mut [Finding], nixos: bool, abora: bool) {
     for f in findings {
-        let nix_only = matches!(f.component, "Active system generation" | "System profile" | "Hardware configuration" | "System configuration" | "Local flake" | "Local flake lock" | "Flake evaluation");
+        let nix_only = matches!(f.component, "Active system generation" | "System profile" | "Hardware configuration" | "System configuration" | "Local flake" | "Local flake lock" | "Flake syntax" | "Flake evaluation");
         if (nix_only && !nixos && !abora) || (f.component == "ANIX executable" && !abora) {
             f.status = "skipped";
             f.description = "Not applicable to detected distribution.";
@@ -93,10 +91,88 @@ fn package_presence() -> Finding {
     }
 }
 
+// Capture bounded output for checks whose exit status alone is insufficient.
+// Output is interpreted locally and never included in a diagnostic report.
+fn capture_stdout(program: &str, args: &[&str]) -> Option<String> {
+    use std::io::Read;
+    use std::sync::mpsc;
+    let mut child = Command::new(program).args(args).env("LC_ALL", "C")
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let Some(stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    };
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut data = Vec::new();
+        let result = stdout.take(65537).read_to_end(&mut data).ok()
+            .filter(|_| data.len() <= 65536)
+            .and_then(|_| String::from_utf8(data).ok());
+        let _ = tx.send(result);
+    });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => {
+                return rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).ok().flatten();
+            }
+            Ok(Some(_)) => return None,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(50)),
+            _ => { let _ = child.kill(); let _ = child.wait(); return None; }
+        }
+    }
+}
+
+fn failed_unit_result(output: Option<&str>) -> Finding {
+    let (status, description) = match output {
+        Some(text) if text.trim().is_empty() => ("pass", "No failed systemd units were listed."),
+        Some(_) => ("warning", "Systemd lists one or more failed units; inspect systemctl --failed locally."),
+        None => ("unknown", "Failed systemd units could not be queried."),
+    };
+    Finding { component: "Systemd failed units", status, description }
+}
+
 fn failed_services() -> Finding {
-    // systemctl is-system-running already checks degraded state; this probe
-    // checks whether the failed-unit listing itself is accessible.
-    probe("Systemd failed-unit query availability", "systemctl", &["--failed", "--no-pager", "--no-legend"])
+    if !std::path::Path::new("/run/systemd/system").is_dir() {
+        return Finding { component: "Systemd failed units", status: "skipped", description: "Systemd runtime is not detected." };
+    }
+    let output = capture_stdout("systemctl", &["list-units", "--state=failed", "--no-pager", "--no-legend", "--plain"]);
+    failed_unit_result(output.as_deref())
+}
+
+fn disk_usage_result(output: Option<&str>) -> Finding {
+    // POSIX df -P output: filesystem, blocks, used, available, capacity, mount.
+    let percent = output.and_then(|text| text.lines().nth(1))
+        .and_then(|line| line.split_whitespace().nth(4))
+        .and_then(|value| value.strip_suffix('%'))
+        .and_then(|value| value.parse::<u32>().ok());
+    let (status, description) = match percent {
+        Some(p) if p >= 95 => ("warning", "Root filesystem is at least 95 percent used; investigate free space locally."),
+        Some(p) if p >= 85 => ("warning", "Root filesystem is at least 85 percent used."),
+        Some(_) => ("pass", "Root filesystem is below the disk usage warning threshold."),
+        None => ("unknown", "Root filesystem usage could not be determined."),
+    };
+    Finding { component: "Root filesystem capacity", status, description }
+}
+
+fn root_disk_usage() -> Finding {
+    let output = capture_stdout("df", &["-Pk", "/"]);
+    disk_usage_result(output.as_deref())
+}
+
+fn flake_syntax() -> Finding {
+    if !std::path::Path::new("/etc/nixos/flake.nix").is_file() {
+        return Finding { component: "Flake syntax", status: "unknown", description: "Standard flake file is missing or inaccessible; no parse performed." };
+    }
+    // Parse only, without resolving inputs, evaluating configurations, or building.
+    let result = probe("Flake syntax", "nix-instantiate", &["--parse", "/etc/nixos/flake.nix"]);
+    let description = match result.status {
+        "pass" => "Local flake parsed successfully; inputs and evaluation are not verified.",
+        "warning" => "Local flake parse returned nonzero; inspect nix-instantiate --parse locally.",
+        _ => "Local flake syntax could not be verified.",
+    };
+    Finding { description, ..result }
 }
 
 fn path_executable(name: &str) -> bool {
@@ -119,6 +195,7 @@ fn scan(mode: &str) -> Vec<Finding> {
     let id = distro_id(&os);
     let abora = id == "abora" || id == "aboraos" || os.lines().any(|l| l.starts_with("NAME=") && l.to_ascii_lowercase().contains("abora"));
     let nixos = id == "nixos";
+    let abora = abora || (nixos && std::path::Path::new("/etc/abora").is_dir());
 
     let mut results = vec![
         presence("Nix store", "/nix/store"),
@@ -127,7 +204,12 @@ fn scan(mode: &str) -> Vec<Finding> {
         presence("Kernel metadata", "/proc/sys/kernel/osrelease"),
         presence("Systemd runtime", "/run/systemd/system"),
         probe("Nix executable", "nix", &["--version"]),
-        probe("Systemd health", "systemctl", &["is-system-running"]),
+        if std::path::Path::new("/run/systemd/system").is_dir() {
+            probe("Systemd health", "systemctl", &["is-system-running"])
+        } else {
+            Finding { component: "Systemd health", status: "skipped", description: "Systemd runtime is not detected." }
+        },
+        root_disk_usage(),
     ];
     if mode != "quick" {
         results.extend([
@@ -144,10 +226,13 @@ fn scan(mode: &str) -> Vec<Finding> {
         results.extend([
             presence("Local flake", "/etc/nixos/flake.nix"),
             presence("Local flake lock", "/etc/nixos/flake.lock"),
-            Finding { component: "Flake evaluation", status: "unknown", description: "Not implemented; no evaluation performed." },
+            if nixos || abora { flake_syntax() } else {
+                Finding { component: "Flake syntax", status: "unknown", description: "NixOS distribution not established; no parse performed." }
+            },
+            Finding { component: "Flake evaluation", status: "unknown", description: "Full evaluation is not performed by this read-only scan." },
         ]);
     }
-    results.push(Finding { component: "Package and driver integrity", status: "unknown", description: "Not implemented; presence does not prove integrity." });
+    results.push(Finding { component: "Package and driver integrity", status: "unknown", description: "Full package and driver content integrity has not been verified." });
     if id != "unknown" {
         applicable(&mut results, nixos, abora);
         if !nixos && !abora && fs::metadata("/nix/store").is_err() {
@@ -191,10 +276,32 @@ fn scan(mode: &str) -> Vec<Finding> {
     results
 }
 
-// All report strings are fixed literals, never raw system output.
+// Escape fields even though the current scanner emits only fixed descriptions.
+fn json_string(value: &str) -> String {
+    let mut result = String::from("\"");
+    for ch in value.chars() {
+        match ch {
+            '"' => result.push_str("\\\""),
+            '\\' => result.push_str("\\\\"),
+            '\n' => result.push_str("\\n"),
+            '\r' => result.push_str("\\r"),
+            '\t' => result.push_str("\\t"),
+            c if c.is_control() && (c as u32) < 0x20 => {
+                result.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            c => result.push(c),
+        }
+    }
+    result.push('"');
+    result
+}
+
 fn json(mode: &str, findings: &[Finding]) -> String {
-    let rows = findings.iter().map(|f| format!(r#"{{"component":"{}","status":"{}","description":"{}"}}"#, f.component, f.status, f.description)).collect::<Vec<_>>().join(",");
-    format!(r#"{{"product":"Pairo","schema":1,"mode":"{}","simulated":false,"findings":[{}]}}"#, mode, rows)
+    let rows = findings.iter().map(|f| format!(
+        r#"{{"component":{},"status":{},"description":{}}}"#,
+        json_string(f.component), json_string(f.status), json_string(f.description)
+    )).collect::<Vec<_>>().join(",");
+    format!(r#"{{"product":"Pairo","schema":1,"mode":{},"simulated":false,"findings":[{}]}}"#, json_string(mode), rows)
 }
 
 fn export_report(mode: &str, path: &str) -> std::io::Result<()> {
@@ -223,7 +330,13 @@ fn main() -> ExitCode {
                 Err(e) => { eprintln!("Could not export report: {e}"); ExitCode::from(2) }
             }
         }
-        ["--help"] | [] => { println!("Pairo preview\nUsage: pairo scan <quick|full|developer> [--json]\nUsage: pairo export <quick|full|developer> <new-file>\nExit 1 means warnings; unknown checks are not passes. Live pairing unavailable."); ExitCode::SUCCESS }
+        ["web", mode] if matches!(*mode, "quick" | "full" | "developer") => {
+            match web::run(mode) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => { eprintln!("Local browser session failed: {e}"); ExitCode::from(2) }
+            }
+        }
+        ["--help"] | [] => { println!("Pairo preview\nUsage: pairo scan <quick|full|developer> [--json]\nUsage: pairo export <quick|full|developer> <new-file>\nUsage: pairo web <quick|full|developer>\nExit 1 means warnings; unknown checks are not passes. Browser sessions are local only."); ExitCode::SUCCESS }
         _ => { eprintln!("Unsupported command; see pairo --help"); ExitCode::from(2) }
     }
 }
@@ -231,6 +344,16 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn failed_units_classified_by_content() {
+        assert_eq!(failed_unit_result(Some("")).status, "pass");
+        assert_eq!(failed_unit_result(Some("example.service loaded failed failed")).status, "warning");
+        assert_eq!(failed_unit_result(None).status, "unknown");
+    }
+    #[test] fn disk_capacity_classification() {
+        assert_eq!(disk_usage_result(Some("header\n/dev/sda 100 10 90 10% /")).status, "pass");
+        assert_eq!(disk_usage_result(Some("header\n/dev/sda 100 95 5 95% /")).status, "warning");
+        assert_eq!(disk_usage_result(Some("invalid")).status, "unknown");
+    }
     #[test] fn missing_executable_unknown() {
         assert_eq!(executable_finding("test", "pairo-nonexistent-93f02").status, "unknown");
     }
