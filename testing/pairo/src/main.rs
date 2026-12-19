@@ -32,7 +32,26 @@ fn probe(component: &'static str, program: &str, args: &[&str]) -> Finding {
     }
 }
 
+fn distro_id(text: &str) -> &str {
+    text.lines().find_map(|line| line.strip_prefix("ID=")).map(|id| id.trim_matches('"')).unwrap_or("unknown")
+}
+
+fn applicable(findings: &mut [Finding], nixos: bool, abora: bool) {
+    for f in findings {
+        let nix_only = matches!(f.component, "Active system generation" | "System profile" | "Hardware configuration" | "System configuration" | "Local flake" | "Local flake lock" | "Flake evaluation");
+        if (nix_only && !nixos && !abora) || (f.component == "ANIX executable" && !abora) {
+            f.status = "skipped";
+            f.description = "Not applicable to detected distribution.";
+        }
+    }
+}
+
 fn scan(mode: &str) -> Vec<Finding> {
+    let os = fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let id = distro_id(&os);
+    let abora = id == "abora" || id == "aboraos" || os.lines().any(|l| l.starts_with("NAME=") && l.to_ascii_lowercase().contains("abora"));
+    let nixos = id == "nixos";
+
     let mut results = vec![
         presence("Nix store", "/nix/store"),
         presence("Active system generation", "/run/current-system"),
@@ -61,6 +80,20 @@ fn scan(mode: &str) -> Vec<Finding> {
         ]);
     }
     results.push(Finding { component: "Package and driver integrity", status: "unknown", description: "Not implemented; presence does not prove integrity." });
+    if id != "unknown" {
+        applicable(&mut results, nixos, abora);
+        if !nixos && !abora && fs::metadata("/nix/store").is_err() {
+            for f in &mut results {
+                if matches!(f.component, "Nix store" | "Nix database" | "Nix executable") {
+                    f.status = "skipped";
+                    f.description = "Nix is not required on this distribution.";
+                }
+            }
+        }
+    }
+    if mode != "quick" && matches!(id, "arch" | "cachyos" | "endeavouros") {
+        results.push(probe("Pacman database consistency", "pacman", &["-Dk"]));
+    }
     results
 }
 
@@ -88,6 +121,12 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn distro_parsing() { assert_eq!(distro_id("NAME=Test\nID=\"cachyos\""), "cachyos"); }
+    #[test] fn skips_nixos_on_arch() {
+        let mut f = [presence("Local flake", "/proc/self/pairo-nonexistent")];
+        applicable(&mut f, false, false);
+        assert_eq!(f[0].status, "skipped");
+    }
     #[test] fn existing_path() { assert_eq!(presence("root", "/").status, "pass"); }
     #[test] fn missing_path() { assert_eq!(presence("missing", "/proc/self/pairo-nonexistent").status, "warning"); }
     #[test] fn report_marks_real_scan() { assert!(json("quick", &[]).contains(r#""simulated":false"#)); }
