@@ -1,4 +1,6 @@
 #[cfg(test)]
+mod broker;
+#[cfg(test)]
 mod pairing;
 #[cfg(test)]
 mod token;
