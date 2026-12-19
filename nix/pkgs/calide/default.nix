@@ -24,7 +24,6 @@ let
     doInstallCheck = false;
     passthru = {};
     mesonFlags = [
-      "--wrap-mode=nodownload"
       "-Dtests=disabled"
       "-Dinstalled_tests=false"
       "-Dprofiler=false"
@@ -166,7 +165,7 @@ pkgs.rustPlatform.buildRustPackage {
     done
   '';
 
-  passthru = { inherit sookie; };
+  passthru = { inherit sookie; providedSessions = [ "cali" ]; };
   meta = {
     description = "CaliDE native desktop preview";
     homepage = "https://github.com/CaliDE-Foundation/DE";
