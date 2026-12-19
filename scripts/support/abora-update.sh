@@ -122,7 +122,7 @@ if [[ -z "${ABORA_REPO_GIT_URLS:-}" && "$repo_git_url" != "https://github.com/An
 fi
 # Public update downloads never need a user's GitHub account. Do not let
 # terminal/GUI prompts or configured credential helpers block fallback.
-repo_git_command=(env GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false SSH_ASKPASS=false git -c credential.helper=)
+repo_git_command=(env GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false SSH_ASKPASS=false GIT_SSH_COMMAND='ssh -o BatchMode=yes' git -c credential.helper=)
 repo_ref="${ABORA_REPO_REF:-edge}"
 upstream_dir="${ABORA_UPSTREAM_DIR:-$config_dir/.abora-upstream}"
 flake_config_name="${ABORA_FLAKE_CONFIG_NAME:-abora}"

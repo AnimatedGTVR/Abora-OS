@@ -125,7 +125,7 @@ def updater_sync(ctx: Context) -> None:
         grep("-q", '"abora/Abora-Text.png".source = ../../assets/Abora-Text.png', "nix/profiles/live.nix"),
         grep("-q", "docs/wiki/ANIX-V2-Languages.md", "scripts/abora-update.sh"),
         grep("-q", "docs/wiki/Updating-Abora.md", "scripts/abora-update.sh"),
-        grep("-q", "Check your internet connection, then run: sudo abora update", "scripts/abora-update.sh"),
+        grep("-q", "Check your internet connection and that the configured Abora source is publicly accessible, then run: sudo abora update", "scripts/abora-update.sh"),
         grep("-q", "sudo ABORA_REPO_REF=edge abora update", "docs/wiki/Updating-Abora.md"),
         grep("-q", 'copy_upstream_file "$upstream_dir/scripts/abora-gaming.sh" "$abora_dir/gaming.sh"', "scripts/abora-update.sh"),
         grep("-q", 'copy_upstream_file "$upstream_dir/scripts/abora-custom-packages.sh" "$abora_dir/custom-packages.sh"', "scripts/abora-update.sh"),
