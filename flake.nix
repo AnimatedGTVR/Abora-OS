@@ -22,6 +22,7 @@
         abora-hardware-test = final.callPackage ./nix/pkgs/hardware-test.nix {};
         abora-installer = final.callPackage ./nix/pkgs/abora-installer.nix {};
         abora-trailer = final.callPackage ./nix/pkgs/abora-trailer.nix {};
+        pairo = final.callPackage ./nix/pkgs/pairo.nix {};
       };
 
       pkgs = import nixpkgs {
@@ -90,11 +91,18 @@
         abora-update = pkgs.abora-update;
         abora-plan-tool = pkgs.abora-plan-tool;
         abora-grab = pkgs.abora-grab;
+        pairo = pkgs.pairo;
 
         default = self.nixosConfigurations.abora-live.config.system.build.isoImage;
       };
 
       apps.${system} = {
+        pairo = {
+          type = "app";
+          program = "${self.packages.${system}.pairo}/bin/pairo";
+          meta.description = "Pairo local Linux diagnostics preview";
+        };
+
         anix = {
           type = "app";
           program = "${self.packages.${system}.anix}/bin/anix";

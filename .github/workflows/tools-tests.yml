@@ -49,6 +49,39 @@ jobs:
       - name: Tests
         run: cargo test --all-targets --locked
 
+  pairo:
+    name: Pairo diagnostics and local pairing
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: testing/pairo
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --all-targets --locked
+
+      - name: Release build
+        run: cargo build --release --locked
+
+      - name: Validate CLI report
+        run: |
+          set -euo pipefail
+          ./target/release/pairo export quick "${RUNNER_TEMP}/pairo-report.json"
+          python3 -c 'import json, sys; r=json.load(open(sys.argv[1])); assert r["product"]=="Pairo" and r["schema"]==1 and r["simulated"] is False and r["findings"]; assert all(f["status"] in {"pass","warning","unknown","skipped"} for f in r["findings"])' "${RUNNER_TEMP}/pairo-report.json"
+          test "$(stat -c '%a' "${RUNNER_TEMP}/pairo-report.json")" = 600
+          if ./target/release/pairo export quick "${RUNNER_TEMP}/pairo-report.json"; then
+            echo "Export unexpectedly overwrote an existing report"
+            exit 1
+          fi
+
   python-syntax:
     name: Python GUI syntax
     runs-on: ubuntu-latest
