@@ -4,9 +4,10 @@ on:
   pull_request:
     paths:
       - "nix/pkgs/calide/**"
+      - "nix/modules/desktops/calide.nix"
+      - "scripts/install/**"
+      - "flake.nix"
       - ".github/workflows/calide-preview.yml"
-  push:
-    branches: [feat/calide-preview]
   workflow_dispatch:
 
 permissions:
