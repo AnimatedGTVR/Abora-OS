@@ -1,0 +1,5 @@
+version = 3
+
+[[package]]
+name = "pairo"
+version = "0.1.0"
