@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod pairing;
+
 use std::{env, fs, process::{Command, ExitCode, Stdio}, thread, time::{Duration, Instant}};
 
 #[derive(Clone, Copy)]
