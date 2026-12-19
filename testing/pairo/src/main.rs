@@ -97,6 +97,21 @@ fn failed_services() -> Finding {
     probe("Systemd failed-unit query availability", "systemctl", &["--failed", "--no-pager", "--no-legend"])
 }
 
+fn path_executable(name: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    env::var_os("PATH").is_some_and(|paths| env::split_paths(&paths).any(|p| {
+        fs::metadata(p.join(name)).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    }))
+}
+
+fn executable_finding(component: &'static str, name: &str) -> Finding {
+    if path_executable(name) {
+        Finding { component, status: "pass", description: "Executable found on PATH; behavior not verified." }
+    } else {
+        Finding { component, status: "unknown", description: "Executable not found on PATH or inaccessible." }
+    }
+}
+
 fn scan(mode: &str) -> Vec<Finding> {
     let os = fs::read_to_string("/etc/os-release").unwrap_or_default();
     let id = distro_id(&os);
@@ -118,7 +133,7 @@ fn scan(mode: &str) -> Vec<Finding> {
             presence("System profile", "/nix/var/nix/profiles/system"),
             presence("Hardware configuration", "/etc/nixos/hardware-configuration.nix"),
             presence("System configuration", "/etc/nixos/configuration.nix"),
-            Finding { component: "ANIX executable", status: "unknown", description: "Executable behavior not verified; no command executed." },
+            executable_finding("ANIX executable", "anix"),
             presence("PCI device inventory", "/sys/bus/pci/devices"),
             presence("Graphics device inventory", "/sys/class/drm"),
         ]);
@@ -156,7 +171,19 @@ fn scan(mode: &str) -> Vec<Finding> {
             results.push(package_presence());
         }
         if nixos || abora {
-            results.push(probe("Nix store query", "nix-store", &["--query", "--references", "/run/current-system"]));
+            results.extend([
+                probe("Nix store query", "nix-store", &["--query", "--references", "/run/current-system"]),
+                probe("Active system closure query", "nix-store", &["--query", "--requisites", "/run/current-system"]),
+                presence("Booted system generation", "/run/booted-system"),
+                presence("Nix daemon socket", "/nix/var/nix/daemon-socket/socket"),
+                executable_finding("Abora command", "abora"),
+            ]);
+            if !abora {
+                if let Some(f) = results.last_mut() {
+                    f.status = "skipped";
+                    f.description = "Not applicable to detected distribution.";
+                }
+            }
         }
     }
     results
@@ -186,6 +213,9 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn missing_executable_unknown() {
+        assert_eq!(executable_finding("test", "pairo-nonexistent-93f02").status, "unknown");
+    }
     #[test] fn distro_parsing() { assert_eq!(distro_id("NAME=Test\nID=\"cachyos\""), "cachyos"); }
     #[test] fn skips_nixos_on_arch() {
         let mut f = [presence("Local flake", "/proc/self/pairo-nonexistent")];
