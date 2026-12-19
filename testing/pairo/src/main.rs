@@ -195,6 +195,16 @@ fn json(mode: &str, findings: &[Finding]) -> String {
     format!(r#"{{"product":"Pairo","schema":1,"mode":"{}","simulated":false,"findings":[{}]}}"#, mode, rows)
 }
 
+fn export_report(mode: &str, path: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let report = json(mode, &scan(mode));
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
+    file.write_all(report.as_bytes())?;
+    file.write_all(b"\n")?;
+    file.sync_all()
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -205,7 +215,13 @@ fn main() -> ExitCode {
             else { for f in &findings { println!("{} | {} | {}", f.status, f.component, f.description); } }
             if findings.iter().any(|f| f.status == "warning") { ExitCode::from(1) } else { ExitCode::SUCCESS }
         }
-        ["--help"] | [] => { println!("Pairo preview\nUsage: pairo scan <quick|full|developer> [--json]\nExit 1 means warnings; unknown checks are not passes. Live pairing unavailable."); ExitCode::SUCCESS }
+        ["export", mode, path] if matches!(*mode, "quick" | "full" | "developer") => {
+            match export_report(mode, path) {
+                Ok(()) => { println!("Local diagnostic report saved. Review before sharing."); ExitCode::SUCCESS }
+                Err(e) => { eprintln!("Could not export report: {e}"); ExitCode::from(2) }
+            }
+        }
+        ["--help"] | [] => { println!("Pairo preview\nUsage: pairo scan <quick|full|developer> [--json]\nUsage: pairo export <quick|full|developer> <new-file>\nExit 1 means warnings; unknown checks are not passes. Live pairing unavailable."); ExitCode::SUCCESS }
         _ => { eprintln!("Unsupported command; see pairo --help"); ExitCode::from(2) }
     }
 }
