@@ -102,8 +102,8 @@ def updater_sync(ctx: Context) -> None:
             "-q", '! version_lt "$(tag_base_version "$selected_ref")" "4.0"',
             stdin=c.grep_output("-A5", "release_has_welcome_config_gui", "scripts/abora-update.sh"),
         ),
-        grep("-q", 'repo_git_url="${ABORA_REPO_GIT_URL:-https://github.com/Abora-OS/Abora-OS.git}"', "scripts/abora-update.sh"),
-        grep("-q", "https://github.com/AnimatedGTVR/Abora-OS.git", "scripts/abora-update.sh"),
+        grep("-q", 'repo_git_url="${ABORA_REPO_GIT_URL:-https://github.com/AnimatedGTVR/Abora-OS.git}"', "scripts/abora-update.sh"),
+        grep("-q", "GIT_TERMINAL_PROMPT=0", "scripts/abora-update.sh"),
         not_(grep("-rqE", "AboraProject|AboraOS-Project", "scripts/support", "scripts/install", "scripts/apps", "nix")),
         not_(grep(
             "-RIE", *SELF_EXCLUDES, "-q",

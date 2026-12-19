@@ -9,6 +9,86 @@ set -euo pipefail
 # shellcheck source=../../release/bash-testlib.sh
 source "$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../release" && pwd)/bash-testlib.sh"
 
+# Regression for #60: public update sources must never prompt for GitHub
+# credentials, including ref discovery and failed clone fallback.
+tmp_update_git="$(mktemp -d)"
+testlib_cleanup_paths+=("$tmp_update_git")
+if (
+    updater="scripts/support/abora-update.sh"
+    unset ABORA_REPO_GIT_URL ABORA_REPO_GIT_URLS ABORA_RELEASE_TAGS ABORA_REMOTE_REFS
+    eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
+    [[ "$repo_git_url" == https://github.com/AnimatedGTVR/Abora-OS.git ]] || exit 1
+    [[ "$repo_git_fallbacks" == "$repo_git_url" ]] || exit 1
+    ABORA_REPO_GIT_URL=https://example.invalid/mirror.git
+    eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
+    [[ "$repo_git_fallbacks" == "https://example.invalid/mirror.git https://github.com/AnimatedGTVR/Abora-OS.git" ]] || exit 1
+    ABORA_REPO_GIT_URLS=https://example.invalid/only.git
+    eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
+    [[ "$repo_git_fallbacks" == "$ABORA_REPO_GIT_URLS" ]] || exit 1
+    unset ABORA_REPO_GIT_URL ABORA_REPO_GIT_URLS
+    eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
+
+    # Source the real functions, not a separate implementation.
+    for fn in list_release_tags remote_ref_exists ref_fallback_candidates prepare_verified_upstream; do
+        eval "$(awk -v fn="$fn" '$0 == fn "() {" {p=1} p {print} p && /^}$/ {exit}' "$updater")"
+    done
+    abora_info() { :; }
+    abora_warn() { :; }
+    abora_error() { :; }
+    validate_upstream_checkout() { [[ -f "$1/VERSION" ]]; }
+    update_tmp_dirs=()
+    upstream_dir="$tmp_update_git/upstream"
+    git_fetch_timeout=5
+    mkdir -p "$tmp_update_git/bin" "$upstream_dir"
+    printf 'previous\n' > "$upstream_dir/VERSION"
+    export PATH="$tmp_update_git/bin:$PATH"
+    export UPDATE_GIT_LOG="$tmp_update_git/git.log"
+    # Deliberately start with interactive values; only updater Git calls
+    # should override them, not the calling user's environment.
+    export GIT_TERMINAL_PROMPT=1 GIT_ASKPASS=unexpected SSH_ASKPASS=unexpected
+    cat > "$tmp_update_git/bin/git" <<'GIT'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$GIT_TERMINAL_PROMPT" == 0 && "$GIT_ASKPASS" == false && "$SSH_ASKPASS" == false ]] || exit 91
+[[ "$1" == -c && "$2" == credential.helper= ]] || exit 92
+shift 2
+printf '%s\n' "$*" >> "$UPDATE_GIT_LOG"
+[[ "$*" == *https://github.com/AnimatedGTVR/Abora-OS.git* ]] || exit 128
+case "$1" in
+    ls-remote)
+        case "$*" in
+            *'--tags'*'refs/tags/*') printf 'abc\trefs/tags/v4.2\n' ;;
+            *'--heads'*'edge') printf 'abc\trefs/heads/edge\n' ;;
+            *) exit 2 ;;
+        esac ;;
+    clone)
+        dest="${!#}"
+        mkdir -p "$dest/.git"
+        printf '4.2\n' > "$dest/VERSION" ;;
+    *) exit 93 ;;
+esac
+GIT
+    chmod +x "$tmp_update_git/bin/git"
+    [[ "$(list_release_tags)" == v4.2 ]] || exit 1
+    remote_ref_exists edge || exit 1
+    # Explicit fallback sources still work even if the first is inaccessible.
+    repo_git_fallbacks="https://example.invalid/unavailable.git $repo_git_url"
+    [[ "$(list_release_tags)" == v4.2 ]] || exit 1
+    remote_ref_exists edge || exit 1
+    prepare_verified_upstream edge || exit 1
+    [[ "$(cat "$upstream_dir/VERSION")" == 4.2 && ! -e "$upstream_dir/.git" ]] || exit 1
+    grep -q 'clone .*https://example.invalid/unavailable.git' "$UPDATE_GIT_LOG" || exit 1
+    grep -q 'clone .*https://github.com/AnimatedGTVR/Abora-OS.git' "$UPDATE_GIT_LOG" || exit 1
+    repo_git_fallbacks="https://example.invalid/unavailable.git"
+    if prepare_verified_upstream edge; then exit 1; fi
+    [[ "$(cat "$upstream_dir/VERSION")" == 4.2 && "$GIT_TERMINAL_PROMPT" == 1 ]] || exit 1
+); then
+    pass "runtime: updater uses the public remote, never prompts, and preserves checkout on failed fetch"
+else
+    fail "runtime: updater public remote and non-interactive Git fallback (#60)"
+fi
+
+
 # The flake writer test below creates this and later updater tests reuse it.
 tmp_update_flake="$(mktemp -d)"
 testlib_cleanup_paths+=("$tmp_update_flake")
