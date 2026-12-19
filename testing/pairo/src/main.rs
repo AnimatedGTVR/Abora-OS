@@ -46,6 +46,12 @@ fn applicable(findings: &mut [Finding], nixos: bool, abora: bool) {
     }
 }
 
+fn failed_services() -> Finding {
+    // systemctl is-system-running already checks degraded state; this probe
+    // checks whether the failed-unit listing itself is accessible.
+    probe("Systemd failed-unit query availability", "systemctl", &["--failed", "--no-pager", "--no-legend"])
+}
+
 fn scan(mode: &str) -> Vec<Finding> {
     let os = fs::read_to_string("/etc/os-release").unwrap_or_default();
     let id = distro_id(&os);
@@ -67,7 +73,7 @@ fn scan(mode: &str) -> Vec<Finding> {
             presence("System profile", "/nix/var/nix/profiles/system"),
             presence("Hardware configuration", "/etc/nixos/hardware-configuration.nix"),
             presence("System configuration", "/etc/nixos/configuration.nix"),
-            probe("ANIX executable", "anix", &["--help"]),
+            Finding { component: "ANIX executable", status: "unknown", description: "Executable behavior not verified; no command executed." },
             presence("PCI device inventory", "/sys/bus/pci/devices"),
             presence("Graphics device inventory", "/sys/class/drm"),
         ]);
@@ -93,6 +99,20 @@ fn scan(mode: &str) -> Vec<Finding> {
     }
     if mode != "quick" && matches!(id, "arch" | "cachyos" | "endeavouros") {
         results.push(probe("Pacman database consistency", "pacman", &["-Dk"]));
+    }
+    if mode != "quick" {
+        results.extend([
+            failed_services(),
+            probe("Mounted filesystem table readability", "findmnt", &["--kernel", "--noheadings"]),
+            presence("Memory information", "/proc/meminfo"),
+            presence("Kernel module inventory", "/proc/modules"),
+        ]);
+        if matches!(id, "arch" | "cachyos" | "endeavouros") {
+            results.push(probe("Installed package file presence", "pacman", &["-Qk"]));
+        }
+        if nixos || abora {
+            results.push(probe("Nix store query", "nix-store", &["--query", "--references", "/run/current-system"]));
+        }
     }
     results
 }
@@ -126,6 +146,12 @@ mod tests {
         let mut f = [presence("Local flake", "/proc/self/pairo-nonexistent")];
         applicable(&mut f, false, false);
         assert_eq!(f[0].status, "skipped");
+    }
+    #[test] fn unavailable_command_is_unknown() {
+        assert_eq!(probe("missing", "/proc/self/pairo-nonexistent", &[]).status, "unknown");
+    }
+    #[test] fn nonzero_command_warns() {
+        assert_eq!(probe("false", "/bin/false", &[]).status, "warning");
     }
     #[test] fn existing_path() { assert_eq!(presence("root", "/").status, "pass"); }
     #[test] fn missing_path() { assert_eq!(presence("missing", "/proc/self/pairo-nonexistent").status, "warning"); }
