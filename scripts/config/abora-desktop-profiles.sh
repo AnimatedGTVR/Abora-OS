@@ -73,6 +73,7 @@ herbstluftwm
 cosmic
 mangowm
 lumina
+calide
 EOF
 }
 
@@ -217,6 +218,10 @@ abora_sync_desktop_label() {
             desktop_label="MangoWM"
             desktop_variant_id="mangowm"
             ;;
+        calide)
+            desktop_label="CaliDE (preview)"
+            desktop_variant_id="calide"
+            ;;
         lumina)
             desktop_label="Lumina"
             desktop_variant_id="lumina"
@@ -281,6 +286,8 @@ abora_detect_desktop_profile() {
         printf 'fluxbox\n'
     elif grep -q 'windowManager\.icewm\.enable = true;' "$file"; then
         printf 'icewm\n'
+    elif grep -q 'defaultSession = "cali";' "$file"; then
+        printf 'calide\n'
     elif grep -q 'pkgs\.lumina\.lumina' "$file"; then
         printf 'lumina\n'
     elif grep -q 'windowManager\.herbstluftwm\.enable = true;' "$file"; then
@@ -736,6 +743,30 @@ EOF
   services.xserver.displayManager.lightdm.enable = true;
 EOF
             ;;
+        calide)
+            cat <<EOF
+  services.xserver = {
+    enable = true;
+    xkb.layout = "${xkb_layout_value}";
+  };
+  services.displayManager.gdm.enable = true;
+  services.displayManager = {
+    sessionPackages = [ pkgs.calide ];
+    defaultSession = "cali";
+    autoLogin.enable = false;
+  };
+  security.polkit.enable = true;
+  security.pam.services.cali-lock = {};
+  services.gnome.gnome-keyring.enable = true;
+  programs.xwayland.enable = true;
+  systemd.packages = [ pkgs.calide ];
+  xdg.portal = {
+    enable = true;
+    extraPortals = with pkgs; [ xdg-desktop-portal-gnome xdg-desktop-portal-gtk ];
+    config.cali.default = [ "gnome" "gtk" ];
+  };
+EOF
+            ;;
         lumina)
             cat <<EOF
   # Not desktopManager.lumina: that nixpkgs module needs libsForQt5.kwindowsystem, which is gone.
@@ -865,6 +896,14 @@ EOF
     foot
     waybar
     wofi
+EOF
+            ;;
+        calide)
+            cat <<'EOF'
+    calide
+    foot
+    nautilus
+    adwaita-icon-theme
 EOF
             ;;
         lumina)

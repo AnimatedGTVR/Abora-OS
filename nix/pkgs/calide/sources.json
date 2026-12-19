@@ -1,0 +1,32 @@
+{
+  "nixpkgs": {
+    "owner": "NixOS",
+    "repo": "nixpkgs",
+    "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
+    "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE="
+  },
+  "calide": {
+    "owner": "CaliDE-Foundation",
+    "repo": "DE",
+    "rev": "1b0921a6266654dfc7b8494920f00949b68a27d9",
+    "narHash": "sha256-uHbt1CKYWlpm26O8rE/VWryX6ApGynrIB9l3vt9d5ZI="
+  },
+  "sookie": {
+    "owner": "CaliDE-Foundation",
+    "repo": "Sookie",
+    "rev": "5f881c760aa6d0d96030048f17b27f3781d1c10f",
+    "narHash": "sha256-MSEt3IBl7vahvbodOaKD+OReTATuOhmTM1OB91EnVmA="
+  },
+  "gvdb": {
+    "owner": "GNOME",
+    "repo": "gvdb",
+    "rev": "b54bc5da25127ef416858a3ad92e57159ff565b3",
+    "narHash": "sha256-c56yOepnKPEYFcU1B1TrDl8ydU0JU+z6R8siAQP4d2A="
+  },
+  "godbus": {
+    "owner": "godbus",
+    "repo": "dbus",
+    "rev": "e523abc905595cf17fb0001a7d77eaaddfaa216d",
+    "narHash": "sha256-JSPtmkGEStBEVrKGszeLCb7P38SzQKgMiDC3eDppXs0="
+  }
+}

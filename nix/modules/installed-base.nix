@@ -10,7 +10,7 @@ let
     cinnamon = "gnome-terminal"; mate = "mate-terminal"; lxqt = "qterminal";
     pantheon = "io.elementary.terminal";
     # Their Abora desktop modules install these.
-    hyprland = "kitty"; sway = "foot"; niri = "foot"; river = "foot"; mangowm = "foot";
+    hyprland = "kitty"; sway = "foot"; niri = "foot"; river = "foot"; mangowm = "foot"; calide = "foot";
   };
   terminal     = nativeTerminals.${desktop} or fallbackTerminal;
   needsFallbackTerminal = graphical && !(nativeTerminals ? ${desktop});
@@ -431,6 +431,9 @@ in
     (final: prev: {
       scenefx-0_5 = final.callPackage ./pkgs/scenefx-0_5.nix {};
       mango = final.callPackage ./pkgs/mango.nix {};
+    }
+    // lib.optionalAttrs (builtins.pathExists ./pkgs/calide/sources.json) {
+      calide = import ./pkgs/calide { system = final.stdenv.hostPlatform.system; };
     }
     // lib.optionalAttrs (aboraUpdateDir != null) {
       vanta = final.callPackage ./pkgs/vanta.nix {};

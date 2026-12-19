@@ -23,4 +23,5 @@
   ./cosmic.nix
   ./mangowm.nix
   ./lumina.nix
+  ./calide.nix
 ]

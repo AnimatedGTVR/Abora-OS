@@ -1,0 +1,65 @@
+name: CaliDE native packaging
+
+on:
+  pull_request:
+    paths:
+      - "nix/pkgs/calide/**"
+      - "nix/modules/desktops/calide.nix"
+      - "scripts/install/**"
+      - "flake.nix"
+      - ".github/workflows/calide-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  calide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NIX_CONFIG: |
+        experimental-features = nix-command flakes
+        access-tokens = github.com=${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Nix
+        run: |
+          set -euxo pipefail
+          curl -fsSL https://nixos.org/nix/install -o /tmp/install-nix.sh
+          sh /tmp/install-nix.sh --no-daemon
+          echo "$HOME/.nix-profile/bin" >> "$GITHUB_PATH"
+      - name: Resolve immutable source hashes
+        run: |
+          set -euo pipefail
+          python3 nix/pkgs/calide/prefetch.py
+          cat nix/pkgs/calide/sources.json
+      - name: Build native CaliDE and Sookie
+        run: |
+          set -euxo pipefail
+          nix build --print-build-logs .#calide
+          test -x result/bin/cali-compositor
+          test -x result/bin/cali-session
+          test -x result/bin/cali-settings
+          test -f result/share/wayland-sessions/cali.desktop
+          result/bin/calictl version
+      - name: Check Sookie-linked compositor
+        run: |
+          set -euxo pipefail
+          binary=result/bin/.cali-compositor-wrapped
+          interpreter=$(readelf -l "$binary" | sed -n 's/.*Requesting program interpreter: \(.*\)]/\1/p')
+          test -x "$interpreter"
+          "$interpreter" --list "$binary" | tee /tmp/cali-ldd.txt
+          grep -q libsookie-52 /tmp/cali-ldd.txt
+          ! grep -q 'not found' /tmp/cali-ldd.txt
+      - name: Evaluate desktop profiles
+        run: make check-desktops
+      - name: Upload source pins
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: calide-source-pins
+          path: nix/pkgs/calide/sources.json
+          if-no-files-found: ignore

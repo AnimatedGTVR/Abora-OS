@@ -1604,6 +1604,9 @@ install_abora_files() {
     cp "$upstream_dir/assets/wallpaper-themes/"* "$abora_dir/themes/"
     record_installed "$abora_dir/wallpapers"
     record_installed "$abora_dir/themes"
+    if [[ -d "$upstream_dir/nix/pkgs/calide" ]]; then
+        copy_upstream_dir "$upstream_dir/nix/pkgs/calide" "$abora_dir/pkgs/calide"
+    fi
     if [[ -f "$upstream_dir/nix/pkgs/mango.nix" ]]; then
         copy_upstream_file "$upstream_dir/nix/pkgs/mango.nix" "$abora_dir/pkgs/mango.nix"
     fi

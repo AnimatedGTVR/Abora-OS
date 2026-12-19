@@ -217,7 +217,7 @@ rm -f "$tmp_biosboot_funcs"
 rm -rf "$tmp_lsblk_bin2"
 
 if grep -q 'for _branding_git_path in' scripts/abora-installer.sh \
-  && grep -A6 'for _branding_git_path in' scripts/abora-installer.sh | grep -q 'git -C "\${root}/etc/nixos" add "\$_branding_git_path"'; then
+  && sed -n '/for _branding_git_path in/,/^[[:space:]]*done/p' scripts/abora-installer.sh | grep -q 'git -C "\${root}/etc/nixos" add "\$_branding_git_path"'; then
   pass "runtime: installer's branding git-add stages each path independently"
 else
   fail "runtime: installer's branding git-add stages each path independently"
