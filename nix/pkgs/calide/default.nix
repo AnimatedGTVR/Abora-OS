@@ -97,7 +97,7 @@ pkgs.rustPlatform.buildRustPackage {
   buildInputs = with pkgs; [
     sookie gtk4 libadwaita glib at-spi2-core
     stdenv.cc.cc.lib
-  ];
+  ] ++ sookie.buildInputs ++ sookie.propagatedBuildInputs;
   dontWrapGApps = true;
   doCheck = false; # graphical smoke testing is separate from packaging
 
@@ -111,6 +111,11 @@ pkgs.rustPlatform.buildRustPackage {
     export GOCACHE="$TMPDIR/go-cache"
     export GOMODCACHE="$TMPDIR/go-mod"
     export GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
+
+    # Zig invokes pkg-config directly. Include Sookie's private development
+    # dependencies and verify the full ABI before compiling the compositor.
+    export PKG_CONFIG_PATH="${sookie}/lib/pkgconfig:''${PKG_CONFIG_PATH:-}"
+    pkg-config --print-errors --cflags --libs libsookie-52
 
     cargo build --workspace --release --locked --offline
     mkdir -p out/bin
