@@ -1,5 +1,7 @@
 #[cfg(test)]
 mod pairing;
+#[cfg(test)]
+mod token;
 
 use std::{env, fs, process::{Command, ExitCode, Stdio}, thread, time::{Duration, Instant}};
 
@@ -194,7 +196,7 @@ mod tests {
         assert_eq!(probe("missing", "/proc/self/pairo-nonexistent", &[]).status, "unknown");
     }
     #[test] fn nonzero_command_warns() {
-        assert_eq!(probe("false", "/bin/false", &[]).status, "warning");
+        assert_eq!(probe("false", "false", &[]).status, "warning");
     }
     #[test] fn permission_only_is_unknown() {
         assert_eq!(package_result(false, "warning: file (Permission denied)").status, "unknown");
