@@ -12,6 +12,11 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo build --release --locked
 ```
 
+On an x86_64 system with Nix flakes, the preview is also available directly
+from the repository root with `nix run .#pairo -- scan quick` or
+`nix run .#pairo -- web developer`. This is opt-in; Pairo is not installed
+by default yet.
+
 ## Local diagnostics
 
 ```sh

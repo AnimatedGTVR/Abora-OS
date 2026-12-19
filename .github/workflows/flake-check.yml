@@ -84,6 +84,17 @@ jobs:
           export PATH="$HOME/.nix-profile/bin:$PATH"
           nix flake check --no-build --no-write-lock-file
 
+      - name: Build Pairo preview package
+        env:
+          NIX_CONFIG: |
+            experimental-features = nix-command flakes
+            access-tokens = github.com=${{ github.token }}
+        run: |
+          set -euxo pipefail
+          export PATH="$HOME/.nix-profile/bin:$PATH"
+          nix build --no-link --print-build-logs .#pairo
+          nix run .#pairo -- --help
+
       - name: Evaluate live system toplevel
         env:
           NIX_CONFIG: |
