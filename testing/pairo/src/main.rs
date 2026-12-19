@@ -46,6 +46,46 @@ fn applicable(findings: &mut [Finding], nixos: bool, abora: bool) {
     }
 }
 
+fn package_result(success: bool, stderr: &str) -> Finding {
+    let denied = stderr.lines().any(|l| l.contains("Permission denied"));
+    let other = stderr.lines().any(|l| !l.trim().is_empty() && !l.contains("Permission denied"));
+    let (status, description) = if denied && !other {
+        ("unknown", "Protected package files could not be inspected without additional permissions.")
+    } else if !success || other {
+        ("warning", "Package file check reported an issue; inspect pacman -Qk locally.")
+    } else {
+        ("pass", "Package file presence check succeeded; contents not verified.")
+    };
+    Finding { component: "Installed package file presence", status, description }
+}
+
+fn package_presence() -> Finding {
+    use std::io::Read;
+    let unknown = Finding { component: "Installed package file presence", status: "unknown", description: "Package check unavailable, incomplete or timed out." };
+    let mut child = match Command::new("pacman").arg("-Qk").env("LC_ALL", "C")
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn() {
+        Ok(c) => c, Err(_) => return unknown,
+    };
+    let Some(stderr) = child.stderr.take() else { let _ = child.kill(); let _ = child.wait(); return unknown; };
+    let reader = thread::spawn(move || {
+        let mut data = Vec::new();
+        stderr.take(262145).read_to_end(&mut data).map(|_| data)
+    });
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                return match reader.join() {
+                    Ok(Ok(data)) if data.len() <= 262144 => package_result(status.success(), &String::from_utf8_lossy(&data)),
+                    _ => unknown,
+                };
+            }
+            Ok(None) if start.elapsed() < Duration::from_secs(30) => thread::sleep(Duration::from_millis(50)),
+            _ => { let _ = child.kill(); let _ = child.wait(); return unknown; }
+        }
+    }
+}
+
 fn failed_services() -> Finding {
     // systemctl is-system-running already checks degraded state; this probe
     // checks whether the failed-unit listing itself is accessible.
@@ -108,7 +148,7 @@ fn scan(mode: &str) -> Vec<Finding> {
             presence("Kernel module inventory", "/proc/modules"),
         ]);
         if matches!(id, "arch" | "cachyos" | "endeavouros") {
-            results.push(probe("Installed package file presence", "pacman", &["-Qk"]));
+            results.push(package_presence());
         }
         if nixos || abora {
             results.push(probe("Nix store query", "nix-store", &["--query", "--references", "/run/current-system"]));
@@ -152,6 +192,15 @@ mod tests {
     }
     #[test] fn nonzero_command_warns() {
         assert_eq!(probe("false", "/bin/false", &[]).status, "warning");
+    }
+    #[test] fn permission_only_is_unknown() {
+        assert_eq!(package_result(false, "warning: file (Permission denied)").status, "unknown");
+    }
+    #[test] fn mixed_package_errors_warn() {
+        assert_eq!(package_result(false, "warning: file (Permission denied)\nwarning: missing file").status, "warning");
+    }
+    #[test] fn package_success_passes() {
+        assert_eq!(package_result(true, "").status, "pass");
     }
     #[test] fn existing_path() { assert_eq!(presence("root", "/").status, "pass"); }
     #[test] fn missing_path() { assert_eq!(presence("missing", "/proc/self/pairo-nonexistent").status, "warning"); }
