@@ -1,66 +1,94 @@
-use std::{process::ExitCode, env, fs};
+use std::{env, fs, process::{Command, ExitCode, Stdio}, thread, time::{Duration, Instant}};
 
-fn check(name: &str, path: &str) -> bool {
-    match fs::metadata(path) {
-        Ok(_) => { println!("PASS | {name}"); true }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            println!("WARN | {name} | missing"); false
+#[derive(Clone, Copy)]
+struct Finding { component: &'static str, status: &'static str, description: &'static str }
+
+fn presence(component: &'static str, path: &str) -> Finding {
+    let (status, description) = match fs::metadata(path) {
+        Ok(_) => ("pass", "Expected path exists; contents not verified."),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => ("warning", "Expected path missing; alternative layouts may be valid."),
+        Err(_) => ("unknown", "Path inaccessible."),
+    };
+    Finding { component, status, description }
+}
+
+// Fixed commands only; discard raw output to avoid exporting private data.
+fn probe(component: &'static str, program: &str, args: &[&str]) -> Finding {
+    let mut child = match Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        Ok(c) => c,
+        Err(_) => return Finding { component, status: "unknown", description: "Command unavailable." },
+    };
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(s)) => return if s.success() {
+                Finding { component, status: "pass", description: "Diagnostic command succeeded." }
+            } else {
+                Finding { component, status: "warning", description: "Diagnostic command returned nonzero; investigate locally." }
+            },
+            Ok(None) if start.elapsed() < Duration::from_secs(10) => thread::sleep(Duration::from_millis(50)),
+            _ => { let _ = child.kill(); let _ = child.wait(); return Finding { component, status: "unknown", description: "Diagnostic timed out or could not complete." }; }
         }
-        Err(_) => { println!("UNKNOWN | {name} | inaccessible"); false }
     }
 }
 
-fn scan(mode: &str) -> ExitCode {
-    println!("Pairo 0.1.0 | {mode} | local read-only checks");
-    let mut ok = true;
-    for (name, path) in [
-        ("Nix store", "/nix/store"),
-        ("Active system generation", "/run/current-system"),
-        ("OS metadata", "/etc/os-release"),
-        ("Kernel metadata", "/proc/sys/kernel/osrelease"),
-        ("Systemd runtime", "/run/systemd/system"),
-    ] { ok &= check(name, path); }
+fn scan(mode: &str) -> Vec<Finding> {
+    let mut results = vec![
+        presence("Nix store", "/nix/store"),
+        presence("Active system generation", "/run/current-system"),
+        presence("OS metadata", "/etc/os-release"),
+        presence("Kernel metadata", "/proc/sys/kernel/osrelease"),
+        presence("Systemd runtime", "/run/systemd/system"),
+        probe("Nix executable", "nix", &["--version"]),
+        probe("Systemd health", "systemctl", &["is-system-running"]),
+    ];
     if mode != "quick" {
-        for (name, path) in [
-            ("Nix database", "/nix/var/nix/db/db.sqlite"),
-            ("System profile", "/nix/var/nix/profiles/system"),
-            ("Hardware configuration", "/etc/nixos/hardware-configuration.nix"),
-            ("System configuration", "/etc/nixos/configuration.nix"),
-        ] { ok &= check(name, path); }
+        results.extend([
+            presence("Nix database", "/nix/var/nix/db/db.sqlite"),
+            presence("System profile", "/nix/var/nix/profiles/system"),
+            presence("Hardware configuration", "/etc/nixos/hardware-configuration.nix"),
+            presence("System configuration", "/etc/nixos/configuration.nix"),
+            probe("ANIX executable", "anix", &["--help"]),
+            presence("PCI device inventory", "/sys/bus/pci/devices"),
+            presence("Graphics device inventory", "/sys/class/drm"),
+        ]);
     }
     if mode == "developer" {
-        for (name, path) in [
-            ("Local flake", "/etc/nixos/flake.nix"),
-            ("Local flake lock", "/etc/nixos/flake.lock"),
-        ] { ok &= check(name, path); }
-        println!("UNKNOWN | Flake evaluation | not implemented");
+        results.extend([
+            presence("Local flake", "/etc/nixos/flake.nix"),
+            presence("Local flake lock", "/etc/nixos/flake.lock"),
+            Finding { component: "Flake evaluation", status: "unknown", description: "Not implemented; no evaluation performed." },
+        ]);
     }
-    println!("NOTE | Presence checks do not establish integrity; alternative configuration paths may be valid.");
-    println!("UNKNOWN | Driver, package and service integrity | not implemented");
-    if ok { ExitCode::SUCCESS } else { ExitCode::from(1) }
+    results.push(Finding { component: "Package and driver integrity", status: "unknown", description: "Not implemented; presence does not prove integrity." });
+    results
+}
+
+// All report strings are fixed literals, never raw system output.
+fn json(mode: &str, findings: &[Finding]) -> String {
+    let rows = findings.iter().map(|f| format!(r#"{{"component":"{}","status":"{}","description":"{}"}}"#, f.component, f.status, f.description)).collect::<Vec<_>>().join(",");
+    format!(r#"{{"product":"Pairo","schema":1,"mode":"{}","simulated":false,"findings":[{}]}}"#, mode, rows)
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        ["scan", mode] if matches!(*mode, "quick" | "full" | "developer") => scan(mode),
-        ["connect", _] | ["disconnect"] => {
-            eprintln!("Pairing transport is not implemented in this preview.");
-            ExitCode::from(2)
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    match a.as_slice() {
+        ["scan", mode] | ["scan", mode, "--json"] if matches!(*mode, "quick" | "full" | "developer") => {
+            let findings = scan(mode);
+            if a.len() == 3 { println!("{}", json(mode, &findings)); }
+            else { for f in &findings { println!("{} | {} | {}", f.status, f.component, f.description); } }
+            if findings.iter().any(|f| f.status == "warning") { ExitCode::from(1) } else { ExitCode::SUCCESS }
         }
-        ["--help"] | [] => {
-            println!("Pairo preview\nUsage: pairo scan <quick|full|developer>\nPairing is not available yet.");
-            ExitCode::SUCCESS
-        }
-        _ => { eprintln!("Invalid arguments; see pairo --help"); ExitCode::from(2) }
+        ["--help"] | [] => { println!("Pairo preview\nUsage: pairo scan <quick|full|developer> [--json]\nExit 1 means warnings; unknown checks are not passes. Live pairing unavailable."); ExitCode::SUCCESS }
+        _ => { eprintln!("Unsupported command; see pairo --help"); ExitCode::from(2) }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn existing_path_passes() { assert!(check("root", "/")); }
-    #[test]
-    fn missing_path_warns() { assert!(!check("missing", "/proc/self/pairo-nonexistent")); }
+    #[test] fn existing_path() { assert_eq!(presence("root", "/").status, "pass"); }
+    #[test] fn missing_path() { assert_eq!(presence("missing", "/proc/self/pairo-nonexistent").status, "warning"); }
+    #[test] fn report_marks_real_scan() { assert!(json("quick", &[]).contains(r#""simulated":false"#)); }
 }
