@@ -18,10 +18,14 @@ if (
     unset ABORA_REPO_GIT_URL ABORA_REPO_GIT_URLS ABORA_RELEASE_TAGS ABORA_REMOTE_REFS
     eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
     [[ "$repo_git_url" == https://github.com/AnimatedGTVR/Abora-OS.git ]] || exit 1
-    [[ "$repo_git_fallbacks" == "$repo_git_url" ]] || exit 1
+    [[ "$repo_git_fallbacks" == "$repo_git_url https://github.com/XenoTechWorks/Abora-OS.git" ]] || exit 1
     ABORA_REPO_GIT_URL=https://example.invalid/mirror.git
     eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
-    [[ "$repo_git_fallbacks" == "https://example.invalid/mirror.git https://github.com/AnimatedGTVR/Abora-OS.git" ]] || exit 1
+    [[ "$repo_git_fallbacks" == "https://example.invalid/mirror.git https://github.com/AnimatedGTVR/Abora-OS.git https://github.com/XenoTechWorks/Abora-OS.git" ]] || exit 1
+    # A primary that is one of the defaults is not probed twice.
+    ABORA_REPO_GIT_URL=https://github.com/XenoTechWorks/Abora-OS.git
+    eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
+    [[ "$repo_git_fallbacks" == "https://github.com/XenoTechWorks/Abora-OS.git https://github.com/AnimatedGTVR/Abora-OS.git" ]] || exit 1
     ABORA_REPO_GIT_URLS=https://example.invalid/only.git
     eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
     [[ "$repo_git_fallbacks" == "$ABORA_REPO_GIT_URLS" ]] || exit 1
@@ -79,6 +83,12 @@ GIT
     [[ "$(cat "$upstream_dir/VERSION")" == 4.2 && ! -e "$upstream_dir/.git" ]] || exit 1
     grep -q 'clone .*https://example.invalid/unavailable.git' "$UPDATE_GIT_LOG" || exit 1
     grep -q 'clone .*https://github.com/AnimatedGTVR/Abora-OS.git' "$UPDATE_GIT_LOG" || exit 1
+    # The XenoTechWorks fallback is probed non-interactively, and while that
+    # repository does not exist the updater falls through to the next source.
+    : > "$UPDATE_GIT_LOG"
+    repo_git_fallbacks="https://example.invalid/unavailable.git https://github.com/XenoTechWorks/Abora-OS.git $repo_git_url"
+    [[ "$(list_release_tags)" == v4.2 ]] || exit 1
+    grep -q 'ls-remote .*https://github.com/XenoTechWorks/Abora-OS.git' "$UPDATE_GIT_LOG" || exit 1
     repo_git_fallbacks="https://example.invalid/unavailable.git"
     if prepare_verified_upstream edge; then exit 1; fi
     [[ "$(cat "$upstream_dir/VERSION")" == 4.2 && "$GIT_TERMINAL_PROMPT" == 1 ]] || exit 1

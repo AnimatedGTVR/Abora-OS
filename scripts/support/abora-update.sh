@@ -110,15 +110,25 @@ fi
 
 config_dir="${ABORA_SYSTEM_CONFIG:-/etc/nixos}"
 command_name="${ABORA_UPDATE_COMMAND:-$(basename "$0")}"
-# Only use project-owned remotes by default. GitHub currently publishes
-# Abora at AnimatedGTVR/Abora-OS; the former organization URL is not
-# accessible. Explicit mirror overrides remain supported.
+# Only use project-owned remotes by default: list_release_tags() and the clone
+# below install from whichever URL answers first, so an unowned name would be
+# an update channel anyone could register. GitHub currently publishes Abora at
+# AnimatedGTVR/Abora-OS; the former Abora-OS organization URL is not
+# accessible. XenoTechWorks (owned by the Abora maintainer) is the fallback in
+# case the repository moves there. Explicit mirror overrides remain supported.
 repo_git_url="${ABORA_REPO_GIT_URL:-https://github.com/AnimatedGTVR/Abora-OS.git}"
+repo_git_default_urls=(
+    https://github.com/AnimatedGTVR/Abora-OS.git
+    https://github.com/XenoTechWorks/Abora-OS.git
+)
 repo_git_fallbacks="${ABORA_REPO_GIT_URLS:-$repo_git_url}"
-# Preserve the default public fallback when a custom primary is supplied,
-# but avoid probing the same default URL twice.
-if [[ -z "${ABORA_REPO_GIT_URLS:-}" && "$repo_git_url" != "https://github.com/AnimatedGTVR/Abora-OS.git" ]]; then
-    repo_git_fallbacks+=" https://github.com/AnimatedGTVR/Abora-OS.git"
+# Keep the default public sources after a custom primary, without probing
+# the same URL twice.
+if [[ -z "${ABORA_REPO_GIT_URLS:-}" ]]; then
+    for default_url in "${repo_git_default_urls[@]}"; do
+        [[ "$default_url" == "$repo_git_url" ]] || repo_git_fallbacks+=" $default_url"
+    done
+    unset default_url
 fi
 # Public update downloads never need a user's GitHub account. Do not let
 # terminal/GUI prompts or configured credential helpers block fallback.
