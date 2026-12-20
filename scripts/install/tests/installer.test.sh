@@ -309,6 +309,7 @@ min_out="$(bash -c "
   source scripts/config/abora-desktop-profiles.sh
   source '$tmp_min'
   release_all_desktops() { desktop_profile=full-list; }
+  offer_back() { :; }; step_back() { return 1; }
   menu() { shift; printf '%s\n' \"\$@\" > '$tmp_min.rows'; MENU_RESULT=\"\$PICK\"; }
   PICK=4; release_minimal_desktop; printf 'pick4=%s\n' \"\$desktop_profile\"
   PICK=9; release_minimal_desktop; printf 'pick9=%s\n' \"\$desktop_profile\"
@@ -327,7 +328,7 @@ tmp_rel="$(mktemp -d)"
 sed -n '/^nixos_stable_branch()/,/^release_style()/p' scripts/abora-installer.sh | sed '$d' > "$tmp_rel/funcs.sh"
 rel_run() {
   bash -c "
-    release_header() { :; }; msg() { :; }
+    release_header() { :; }; msg() { :; }; offer_back() { :; }; step_back() { return 1; }
     menu() { MENU_RESULT=\"\$PICK\"; }
     source '$tmp_rel/funcs.sh'
     nixos_release=unstable

@@ -240,8 +240,48 @@ tab_header() {
 
 # Menu — arrow-key selection via gum when available, numbered fallback.
 # Each item: "Label|short description". Sets MENU_RESULT (0-indexed).
+#
+# Back navigation: a step calls offer_back right before menu to add a "Back"
+# entry. Choosing it sets MENU_BACK=1 (MENU_RESULT is then meaningless); the
+# step should call step_back and return. Only the release install flow's step
+# runner (run_release_steps) turns this on, so other menus never show Back.
 MENU_RESULT=0
+MENU_BACK=0
+MENU_OFFER_BACK=0
+BACK_NAV=0
+STEP_RESULT=""
+STEP_OFFERED=0
+
+offer_back() {
+    if [[ "$BACK_NAV" == 1 ]]; then MENU_OFFER_BACK=1; fi
+}
+
+# Marks the current step as asking to go back. Returns 0 if Back was chosen,
+# so a step can write: menu ...; step_back && return 0
+step_back() {
+    [[ "$MENU_BACK" == 1 ]] || return 1
+    STEP_RESULT="back"
+    return 0
+}
+
 menu() {
+    local title="$1"; shift
+    local offer="$MENU_OFFER_BACK"
+    local -a items=("$@")
+    MENU_OFFER_BACK=0
+    MENU_BACK=0
+    if [[ "$offer" == 1 ]]; then
+        STEP_OFFERED=1
+        items+=("Back|Return to the previous step")
+    fi
+    _menu_pick "$title" "${items[@]}"
+    if [[ "$offer" == 1 && "$MENU_RESULT" -eq $(( ${#items[@]} - 1 )) ]]; then
+        MENU_BACK=1
+    fi
+    return 0
+}
+
+_menu_pick() {
     local title="$1"; shift
     local -a items=("$@")
     local count=${#items[@]}
@@ -278,7 +318,7 @@ menu() {
                 local old_gum="$GUM_BIN"
                 GUM_BIN=""
                 warn "Interactive picker failed; using numbered fallback menu."
-                menu "$title" "${items[@]}"
+                _menu_pick "$title" "${items[@]}"
                 GUM_BIN="$old_gum"
                 return 0
             }
@@ -290,7 +330,7 @@ menu() {
         local old_gum="$GUM_BIN"
         GUM_BIN=""
         warn "Interactive picker returned an unknown choice; using numbered fallback menu."
-        menu "$title" "${items[@]}"
+        _menu_pick "$title" "${items[@]}"
         GUM_BIN="$old_gum"
         return 0
     fi
@@ -2156,10 +2196,12 @@ step_gpu() {
 
     case "$detected" in
         nouveau)
+            offer_back
             menu "NVIDIA GPU detected" \
                 "Use open-source (nouveau)|Recommended — no license to accept, works out of the box" \
                 "Use proprietary (nvidia)|Best performance/features on most NVIDIA cards" \
                 "Use open kernel modules (nvidia-open)|NVIDIA's open-source modules — Turing (2018+) or newer only"
+            step_back && return 0
             case "$MENU_RESULT" in
                 0) gpu_value="nouveau" ;;
                 1) gpu_value="nvidia" ;;
@@ -2176,6 +2218,7 @@ step_gpu() {
             ;;
         *)
             warn "No GPU vendor was detected automatically."
+            offer_back
             menu "GPU driver" \
                 "None (kernel default)|Let NixOS pick a driver automatically" \
                 "NVIDIA (nouveau, open-source)" \
@@ -2183,6 +2226,7 @@ step_gpu() {
                 "NVIDIA (open kernel modules)" \
                 "AMD (amdgpu)" \
                 "Intel"
+            step_back && return 0
             case "$MENU_RESULT" in
                 0) gpu_value="none" ;;
                 1) gpu_value="nouveau" ;;
@@ -4193,11 +4237,13 @@ release_network() {
 
     warn "Network is not connected. Online installs use cache.nixos.org; offline installs need all Nix paths already on the ISO."
     printf '\n'
+    offer_back
     menu "Network setup" \
         "Network tools|Status, nmtui, quick Wi-Fi, and rescan" \
         "Quick Wi-Fi connect|Scan and connect with nmcli" \
         "Retry|Check network again" \
         "Continue anyway|Only works if every needed Nix path is already local"
+    step_back && return 0
     case "$MENU_RESULT" in
         0)
             network_tools_menu yes
@@ -4263,6 +4309,7 @@ release_identity() {
 
 release_locale() {
     release_header "Region"
+    offer_back
     menu "Locale" \
         "English (United States)|en_US.UTF-8" \
         "English (United Kingdom)|en_GB.UTF-8" \
@@ -4270,6 +4317,7 @@ release_locale() {
         "French|fr_FR.UTF-8" \
         "German|de_DE.UTF-8" \
         "Custom|Type manually"
+    step_back && return 0
     case "$MENU_RESULT" in
         0) locale_value="en_US.UTF-8"; language_label="English (United States)" ;;
         1) locale_value="en_GB.UTF-8"; language_label="English (United Kingdom)" ;;
@@ -4316,9 +4364,11 @@ release_desktop() {
             ok "Recommended for this ISO: ${desktop_label}."
             msg "If you picked the wrong ISO, you can choose a different desktop now."
             printf '\n'
+            offer_back
             menu "Desktop choice" \
                 "Use ${desktop_label}|Recommended for this ISO" \
                 "Choose another desktop|GNOME, COSMIC, KDE, Hyprland, and more"
+            step_back && return 0
             [[ "$MENU_RESULT" -eq 0 ]] && return 0
             ;;
     esac
@@ -4348,7 +4398,9 @@ release_all_desktops() {
         abora_sync_desktop_label "$profile"
         profiles+=("${desktop_label}|${profile}")
     done
+    offer_back
     menu "Desktop" "${profiles[@]}"
+    step_back && return 0
     desktop_profile="${profiles[$MENU_RESULT]#*|}"
     abora_sync_desktop_label "$desktop_profile"
 }
@@ -4388,9 +4440,11 @@ release_nixos() {
     release_header "NixOS release"
     msg "Which NixOS package set should this system follow? You can switch later with: anix nixos"
     printf '\n'
+    offer_back
     menu "NixOS release" \
         "Unstable (rolling)|Newest software and desktops. The ISO carries it, so it installs offline" \
         "Stable ${stable#nixos-}|Steadier: security and bug fixes only. Needs internet while installing"
+    step_back && return 0
     if [[ "$MENU_RESULT" -eq 1 ]]; then
         nixos_release="stable"
     else
@@ -4400,9 +4454,11 @@ release_nixos() {
 
 release_style() {
     release_header "Install style"
+    offer_back
     menu "How much should be installed?" \
         "Standard|Recommended — Zen browser, Flatpak, welcome and settings apps, wallpapers" \
         "Minimal|A light desktop and Abora's commands only — no browser, no Flatpak, one wallpaper"
+    step_back && return 0
     if [[ "$MENU_RESULT" -eq 1 ]]; then
         install_minimal="yes"
     else
@@ -4422,7 +4478,9 @@ release_minimal_desktop() {
         rows+=("${desktop_label}|${profile}")
     done < <(minimal_desktop_profiles)
     rows+=("Custom|Choose from every desktop Abora supports")
+    offer_back
     menu "Desktop" "${rows[@]}"
+    step_back && return 0
     if [[ "$MENU_RESULT" -lt $(( ${#rows[@]} - 1 )) ]]; then
         desktop_profile="${rows[$MENU_RESULT]#*|}"
         abora_sync_desktop_label "$desktop_profile"
@@ -4436,11 +4494,13 @@ release_gaming() {
     msg "Optional gaming support can be added now, no matter which desktop you chose."
     msg "Skipping keeps the install smaller and faster."
     printf '\n'
+    offer_back
     menu "Gaming setup" \
         "Skip gaming setup|Smallest install — add gaming later" \
         "Desktop gaming|Steam, 32-bit graphics, GameMode, MangoHud, Vulkan tools" \
         "Desktop gaming + Big Picture|Also add a controller-friendly Steam launcher" \
         "Big Picture console mode|Add a Gamescope login session for TV/controller use"
+    step_back && return 0
     case "$MENU_RESULT" in
         0)
             gaming_enabled="no"
@@ -4498,9 +4558,11 @@ release_labs() {
     msg "Labs is an experimental workspace for prototypes and risky changes."
     msg "It stays separate from normal Abora updates and downloads nothing during installation."
     printf '\n'
+    offer_back
     menu "Install Abora Labs tools?" \
         "Skip Abora Labs|Recommended for normal systems" \
         "Enable Abora Labs|Adds the opt-in 'abora labs' workspace manager"
+    step_back && return 0
     [[ "$MENU_RESULT" -eq 1 ]] && labs_enabled="yes" || labs_enabled="no"
 }
 
@@ -4544,9 +4606,11 @@ release_review() {
     else
         warn "The next step erases ${disk} and installs ${what}."
     fi
+    offer_back
     menu "Install now?" \
         "Install ${what}|Start installation with the selected disk layout" \
         "Cancel|Return to live shell"
+    step_back && return 0
     [[ "$MENU_RESULT" -eq 0 ]] || exit 1
 }
 
@@ -4609,9 +4673,11 @@ release_config_source() {
     release_header "What to install"
     msg "Abora sets up the disk either way. Choose what goes on it."
     printf '\n'
+    offer_back
     menu "Install" \
         "Abora OS|Recommended — Abora's desktop, apps, updates and tools" \
         "My own NixOS flake|Your configuration from GitHub, GitLab or any Git server"
+    step_back && return 0
     if [[ "$MENU_RESULT" -eq 0 ]]; then
         config_source="abora"
         return 0
@@ -4907,27 +4973,76 @@ install_from_flake() {
     printf '\n'
 }
 
-release_install_flow() {
-    abora_sync_desktop_label "${abora_default_desktop:-${abora_edition:-cosmic}}"
-    release_welcome
-    release_network
-    release_config_source
+# A flake install leaves the step list here and runs its own flow.
+release_source_branch() {
     if [[ "$config_source" == "flake" ]]; then
         release_flake_flow
-        return
+        STEP_RESULT="done"
     fi
-    release_disk
-    release_identity
-    release_locale
-    release_style
-    release_nixos
-    release_desktop
-    step_gpu
-    release_gaming
-    release_labs
-    release_apps
-    release_preflight
-    release_review
+}
+
+# Steps Back can return to. The others (network check, preflight, the
+# flake/apps branches) only show status or act, so going back skips them.
+# Welcome, disk and identity have no Back of their own, so Back stops at them.
+RELEASE_BACK_TARGETS=" release_welcome release_config_source release_disk release_identity release_locale release_style release_nixos release_desktop step_gpu release_gaming release_labs "
+RELEASE_BACK_STOPS=" release_welcome release_disk release_identity "
+
+# Runs the release install steps in order. A step that sets STEP_RESULT=back
+# moves to the previous step that asks something; one that sets
+# STEP_RESULT=done ends the flow.
+run_release_steps() {
+    local -a steps=("$@")
+    local i=0 dir=1 step
+    BACK_NAV=1
+    while (( i < ${#steps[@]} )); do
+        step="${steps[$i]}"
+        if (( dir < 0 )) && [[ "$RELEASE_BACK_TARGETS" != *" $step "* ]]; then
+            i=$(( i - 1 ))
+            if (( i < 0 )); then i=0; dir=1; fi
+            continue
+        fi
+        STEP_RESULT=""
+        STEP_OFFERED=0
+        "$step"
+        if [[ "$STEP_RESULT" == "done" ]]; then
+            BACK_NAV=0
+            return 0
+        elif [[ "$STEP_RESULT" == "back" ]]; then
+            dir=-1
+        elif (( dir < 0 )) && [[ "$STEP_OFFERED" == 0 && "$RELEASE_BACK_STOPS" != *" $step "* ]]; then
+            # Going back through a step that asked nothing this time (no stable
+            # NixOS branch, a GPU detected without a choice): keep going.
+            :
+        else
+            dir=1
+        fi
+        i=$(( i + dir ))
+        if (( i < 0 )); then i=0; dir=1; fi
+    done
+    BACK_NAV=0
+    return 0
+}
+
+release_install_flow() {
+    abora_sync_desktop_label "${abora_default_desktop:-${abora_edition:-cosmic}}"
+    run_release_steps \
+        release_welcome \
+        release_network \
+        release_config_source \
+        release_source_branch \
+        release_disk \
+        release_identity \
+        release_locale \
+        release_style \
+        release_nixos \
+        release_desktop \
+        step_gpu \
+        release_gaming \
+        release_labs \
+        release_apps \
+        release_preflight \
+        release_review
+    [[ "$config_source" == "flake" ]] && return 0
     run_install
     page_done
 }
