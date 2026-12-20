@@ -20,7 +20,7 @@ RELEASE_CODENAME = "Solstice"
 
 
 def release_short(repo: Path) -> str:
-    """"v4.2 Solstice" for VERSION 4.2."""
+    """"v4.2.5 Solstice" for VERSION 4.2.5."""
     version = (repo / "VERSION").read_text(encoding="utf-8").strip()
     return f"v{version} {RELEASE_CODENAME}"
 

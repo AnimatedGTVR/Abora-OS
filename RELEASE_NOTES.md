@@ -1,7 +1,62 @@
-# Abora OS v4.2 Solstice
+# Abora OS v4.2.5 Solstice
 
-**Draft.** Solstice is not released yet: the install, update and rollback matrix in
-[docs/next-release-plan.md](docs/next-release-plan.md) has to pass first.
+A maintenance update to Solstice. It fixes `abora update` asking for a GitHub login, adds a second update
+source, and ships Pairo as an opt-in testing preview.
+
+Released: **<RELEASE DATE>** · Tag: `v4.2.5` · Channel: `stable`
+
+## Fixed
+
+- **`abora update` no longer asks for a GitHub username and password** ([#60](https://github.com/AnimatedGTVR/Abora-OS/issues/60)).
+  The updater pointed at a repository address that no longer answers, and Git asked for credentials instead of
+  moving on to the next source. Updates now come from `github.com/AnimatedGTVR/Abora-OS`, and every Git call
+  the updater makes is non-interactive: a source that can't be reached is skipped, never prompted for.
+- **A second update source.** If the main repository can't be reached, the updater falls back to
+  `github.com/XenoTechWorks/Abora-OS`. It checks that source once per update and skips it if it has no usable
+  repository, so it adds no delay while it's unused. `ABORA_REPO_GIT_URL` and `ABORA_REPO_GIT_URLS` still
+  override both.
+- **Install failures keep more evidence.** When the installed system fails to build, the install log now also
+  records the target disk's free space, inodes, mount options and recent kernel errors, which tell a full or
+  read-only disk apart from a build bug.
+
+## New: Pairo Testing Preview
+
+Pairo is a local diagnostics tool: it checks your system read-only and writes a private JSON report you can
+attach to a bug report. It is **not installed by default** and is a preview, not a finished remote support
+service: the website pairing service isn't live yet. To try it:
+
+```
+nix run github:AnimatedGTVR/Abora-OS/v4.2.5#pairo -- scan quick
+```
+
+## Updating
+
+```
+sudo abora update
+```
+
+- **On 4.2, if `abora update` asks for a GitHub login:** press Ctrl+C and run this once instead. It points the
+  old updater at the right repository. After that, the new updater takes over and plain `sudo abora update`
+  works again.
+
+  ```
+  sudo ABORA_REPO_GIT_URL=https://github.com/AnimatedGTVR/Abora-OS.git abora update
+  ```
+
+- **On 4.1 or 4.1.1:** one update is enough.
+- **On 4.0:** run `sudo abora update` twice. The first run installs the newer updater and the second uses it.
+
+No reinstall is needed. Release files: `abora-<stamp>-x86_64-v4.2.5.iso`, with `SHA256SUMS-v4.2.5.txt`. Check
+the ISO against it before writing the USB stick.
+
+## Not in this release
+
+CaliDE and the Sookie compositor, a gaming kernel option and the nixpkgs refresh are still in development and
+are not part of 4.2.5.
+
+---
+
+# Abora OS v4.2 Solstice
 
 A safer, simpler Abora: one command instead of two, system changes that undo themselves when they fail, a
 doctor that explains and repairs, and an installer that says exactly what went wrong.

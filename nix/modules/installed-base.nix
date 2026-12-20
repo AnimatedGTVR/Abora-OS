@@ -404,20 +404,20 @@ in
     vendorName = "Abora OS";
     # nixpkgs puts its own codename into /etc/lsb-release unless told otherwise.
     extraLSBReleaseArgs = {
-      DISTRIB_RELEASE = "4.2";
-      LSB_VERSION = "4.2 (Solstice)";
+      DISTRIB_RELEASE = "4.2.5";
+      LSB_VERSION = "4.2.5 (Solstice)";
       DISTRIB_CODENAME = "solstice";
-      DISTRIB_DESCRIPTION = "Abora OS v4.2 Solstice";
+      DISTRIB_DESCRIPTION = "Abora OS v4.2.5 Solstice";
     };
     label = version;
     variant_id = lib.mkDefault "system";
-    variantName = lib.mkDefault "Abora OS v4.2 Solstice";
+    variantName = lib.mkDefault "Abora OS v4.2.5 Solstice";
     extraOSReleaseArgs = lib.mapAttrs (_: lib.mkDefault) {
       LOGO = "abora";
-      VERSION = "v4.2 Solstice";
-      VERSION_ID = "4.2";
+      VERSION = "v4.2.5 Solstice";
+      VERSION_ID = "4.2.5";
       VERSION_CODENAME = "solstice";
-      PRETTY_NAME = "Abora OS v4.2 Solstice";
+      PRETTY_NAME = "Abora OS v4.2.5 Solstice";
       HOME_URL = "https://www.aboraos.org/";
       SUPPORT_URL = "https://github.com/Abora-OS/Abora-OS/issues";
       BUG_REPORT_URL = "https://github.com/Abora-OS/Abora-OS/issues";
@@ -887,7 +887,7 @@ in
         mode = "0755";
       };
       "motd".text = ''
-        Abora OS v4.2 Solstice
+        Abora OS v4.2.5 Solstice
 
           anix learn                   the short command cheat sheet
           anix welcome                 first steps and quick actions
@@ -1039,10 +1039,10 @@ in
         Opacity=0.84
       '';
       "issue".text = ''
-        Abora OS v4.2 Solstice
+        Abora OS v4.2.5 Solstice
       '';
       "issue.net".text = ''
-        Abora OS v4.2 Solstice
+        Abora OS v4.2.5 Solstice
       '';
     }
     // builtins.listToAttrs (

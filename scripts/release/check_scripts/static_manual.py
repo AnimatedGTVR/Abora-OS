@@ -18,7 +18,7 @@ SHIPPED = ("scripts", "nix", ".github")
 def branding(ctx: Context) -> None:
     from abora_release import RELEASE_CODENAME, release_short
 
-    short = release_short(ctx.repo)  # "v4.2 Solstice"
+    short = release_short(ctx.repo)  # "v4.2.5 Solstice"
     version = short.split()[0][1:]
     old_branding = ctx.grep_output(
         "-RIEn", *SELF_EXCLUDES,
