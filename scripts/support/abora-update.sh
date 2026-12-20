@@ -121,6 +121,10 @@ repo_git_default_urls=(
     https://github.com/AnimatedGTVR/Abora-OS.git
     https://github.com/XenoTechWorks/Abora-OS.git
 )
+# Defaults that may not exist yet: checked once (prune_unusable_repo_sources)
+# and skipped when they do not answer, instead of being retried for every
+# tag lookup, ref check and clone. Explicit ABORA_REPO_GIT_URL(S) are never pruned.
+repo_git_optional_urls="https://github.com/XenoTechWorks/Abora-OS.git"
 repo_git_fallbacks="${ABORA_REPO_GIT_URLS:-$repo_git_url}"
 # Keep the default public sources after a custom primary, without probing
 # the same URL twice.
@@ -314,6 +318,31 @@ version_lt() {
     [[ "$first" == "$a" ]]
 }
 
+# Drops optional default sources (repo_git_optional_urls) that have no usable
+# repository, so a fallback that does not exist yet costs one quick probe
+# instead of a failed request per lookup. Runs once per updater process, and
+# only when the user did not choose the sources (ABORA_REPO_GIT_URLS) or the
+# primary themselves.
+prune_unusable_repo_sources() {
+    [[ "${repo_git_sources_checked:-0}" == 1 ]] && return 0
+    repo_git_sources_checked=1
+    [[ -z "${ABORA_REPO_GIT_URLS:-}" ]] || return 0
+    local url kept="" probe=()
+    for url in $repo_git_fallbacks; do
+        if [[ " $repo_git_optional_urls " == *" $url "* && "$url" != "$repo_git_url" ]]; then
+            probe=("${repo_git_command[@]}" ls-remote --exit-code "$url" HEAD)
+            if command -v timeout >/dev/null 2>&1; then
+                probe=(timeout "${git_fetch_timeout:-30}" "${probe[@]}")
+            fi
+            if ! "${probe[@]}" >/dev/null 2>&1; then
+                continue
+            fi
+        fi
+        kept+="${kept:+ }$url"
+    done
+    repo_git_fallbacks="$kept"
+}
+
 # Tries every URL in repo_git_fallbacks in order, returning the first one
 # that answers — ABORA_RELEASE_TAGS lets tests inject a fixed tag list
 # without any network access at all. An explicitly empty ABORA_RELEASE_TAGS
@@ -395,6 +424,7 @@ resolve_update_ref() {
     else
         case "$channel" in
             demo|dev|stable|"")
+                [[ "${ABORA_RELEASE_TAGS+x}" == x ]] || prune_unusable_repo_sources
                 tags="$(list_release_tags || true)"
                 if [[ -z "$tags" ]]; then
                     remote_ref_exists edge && edge_exists_flag=(--edge-exists)
@@ -1363,6 +1393,7 @@ prepare_verified_upstream() {
 
     mkdir -p "$parent"
     rm -rf "$tmp_checkout"
+    prune_unusable_repo_sources
 
     abora_info "Fetching Abora files (${selected_ref}) into a temporary checkout."
     while IFS= read -r ref; do

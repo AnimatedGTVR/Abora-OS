@@ -33,7 +33,7 @@ if (
     eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
 
     # Source the real functions, not a separate implementation.
-    for fn in list_release_tags remote_ref_exists ref_fallback_candidates prepare_verified_upstream; do
+    for fn in prune_unusable_repo_sources list_release_tags remote_ref_exists ref_fallback_candidates prepare_verified_upstream; do
         eval "$(awk -v fn="$fn" '$0 == fn "() {" {p=1} p {print} p && /^}$/ {exit}' "$updater")"
     done
     abora_info() { :; }
@@ -89,6 +89,20 @@ GIT
     repo_git_fallbacks="https://example.invalid/unavailable.git https://github.com/XenoTechWorks/Abora-OS.git $repo_git_url"
     [[ "$(list_release_tags)" == v4.2 ]] || exit 1
     grep -q 'ls-remote .*https://github.com/XenoTechWorks/Abora-OS.git' "$UPDATE_GIT_LOG" || exit 1
+    # An optional default with no usable repository is probed once and then
+    # skipped; the primary and explicit sources are never pruned.
+    : > "$UPDATE_GIT_LOG"
+    repo_git_sources_checked=0
+    repo_git_fallbacks="$repo_git_url https://github.com/XenoTechWorks/Abora-OS.git"
+    prune_unusable_repo_sources
+    [[ "$repo_git_fallbacks" == "$repo_git_url" ]] || exit 1
+    [[ "$(grep -c 'XenoTechWorks' "$UPDATE_GIT_LOG")" == 1 ]] || exit 1
+    repo_git_fallbacks="$repo_git_url https://github.com/XenoTechWorks/Abora-OS.git"
+    prune_unusable_repo_sources
+    [[ "$repo_git_fallbacks" == *XenoTechWorks* ]] || exit 1
+    repo_git_sources_checked=0
+    ABORA_REPO_GIT_URLS="$repo_git_fallbacks" prune_unusable_repo_sources
+    [[ "$repo_git_fallbacks" == *XenoTechWorks* ]] || exit 1
     repo_git_fallbacks="https://example.invalid/unavailable.git"
     if prepare_verified_upstream edge; then exit 1; fi
     [[ "$(cat "$upstream_dir/VERSION")" == 4.2 && "$GIT_TERMINAL_PROMPT" == 1 ]] || exit 1
