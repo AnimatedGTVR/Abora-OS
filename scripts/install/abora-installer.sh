@@ -449,7 +449,9 @@ install_failure_hint() {
         echo "A package copied from the install media or the cache didn't match its checksum. That points at the USB stick or the computer's memory: check the ISO against SHA256SUMS, write it to a USB stick again (or use another one), and run a memory test if it repeats."
     elif grep -qaiE 'hash mismatch in fixed-output derivation|hash mismatch|got:.*sha256|specified:.*sha256' <<<"$tail_text"; then
         echo "A source download didn't match the hash Abora pins for it: the file changed upstream, or something on the network (a proxy or captive portal) altered it. Try again on another network, and report it with this log if it repeats; the log has the path and both hashes."
-    elif grep -qaiE 'input/output error|read-only file system|i/o error|ata[0-9]+.*error|medium error' <<<"$tail_text"; then
+    elif grep -aiEv 'dev (fd|sr)[0-9]' <<<"$tail_text" | grep -qaiE 'input/output error|read-only file system|i/o error|ata[0-9]+.*error|medium error'; then
+        # Floppy and optical drives are never the target: VMs log I/O errors
+        # for an empty floppy drive (fd0) on every boot.
         echo "The disk reported errors while writing. Check the disk and cables, or try another disk."
     elif grep -qaiE 'max-silent-time|build timed out|timed out after' <<<"$tail_text"; then
         echo "A build produced no output for a very long time and was stopped. This usually means a slow network or too little memory. Try again."
