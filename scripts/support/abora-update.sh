@@ -110,14 +110,19 @@ fi
 
 config_dir="${ABORA_SYSTEM_CONFIG:-/etc/nixos}"
 command_name="${ABORA_UPDATE_COMMAND:-$(basename "$0")}"
-# Every URL here must be one the project owns: list_release_tags() below tries
-# them in order and installs from whichever answers first, so an unowned name
-# is an update channel anyone could register. (Until 4.2 the fallback was an
-# organization name that was never registered.) The repo lives
-# in the Abora-OS organization; AnimatedGTVR/Abora-OS is where it came from,
-# and GitHub redirects it there.
-repo_git_url="${ABORA_REPO_GIT_URL:-https://github.com/Abora-OS/Abora-OS.git}"
-repo_git_fallbacks="${ABORA_REPO_GIT_URLS:-$repo_git_url https://github.com/AnimatedGTVR/Abora-OS.git}"
+# Only use project-owned remotes by default. GitHub currently publishes
+# Abora at AnimatedGTVR/Abora-OS; the former organization URL is not
+# accessible. Explicit mirror overrides remain supported.
+repo_git_url="${ABORA_REPO_GIT_URL:-https://github.com/AnimatedGTVR/Abora-OS.git}"
+repo_git_fallbacks="${ABORA_REPO_GIT_URLS:-$repo_git_url}"
+# Preserve the default public fallback when a custom primary is supplied,
+# but avoid probing the same default URL twice.
+if [[ -z "${ABORA_REPO_GIT_URLS:-}" && "$repo_git_url" != "https://github.com/AnimatedGTVR/Abora-OS.git" ]]; then
+    repo_git_fallbacks+=" https://github.com/AnimatedGTVR/Abora-OS.git"
+fi
+# Public update downloads never need a user's GitHub account. Do not let
+# terminal/GUI prompts or configured credential helpers block fallback.
+repo_git_command=(env GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false SSH_ASKPASS=false GIT_SSH_COMMAND='ssh -o BatchMode=yes' git -c credential.helper=)
 repo_ref="${ABORA_REPO_REF:-edge}"
 upstream_dir="${ABORA_UPSTREAM_DIR:-$config_dir/.abora-upstream}"
 flake_config_name="${ABORA_FLAKE_CONFIG_NAME:-abora}"
@@ -311,7 +316,7 @@ list_release_tags() {
     fi
     local url
     for url in $repo_git_fallbacks; do
-        if git ls-remote --tags "$url" 'refs/tags/*' 2>/dev/null \
+        if "${repo_git_command[@]}" ls-remote --tags "$url" 'refs/tags/*' 2>/dev/null \
             | grep -v '\^{}' \
             | awk '{print $2}' \
             | sed 's|refs/tags/||'; then
@@ -331,10 +336,10 @@ remote_ref_exists() {
         return 1
     fi
     for url in $repo_git_fallbacks; do
-        if git ls-remote --exit-code --heads "$url" "$ref" >/dev/null 2>&1; then
+        if "${repo_git_command[@]}" ls-remote --exit-code --heads "$url" "$ref" >/dev/null 2>&1; then
             return 0
         fi
-        if git ls-remote --exit-code --tags "$url" "$ref" >/dev/null 2>&1; then
+        if "${repo_git_command[@]}" ls-remote --exit-code --tags "$url" "$ref" >/dev/null 2>&1; then
             return 0
         fi
     done
@@ -1354,7 +1359,7 @@ prepare_verified_upstream() {
         [[ -n "$ref" ]] || continue
         for url in $repo_git_fallbacks; do
             rm -rf "$tmp_checkout"
-            local clone_cmd=(git clone --progress --depth=1 --branch "$ref" "$url" "$tmp_checkout")
+            local clone_cmd=("${repo_git_command[@]}" clone --progress --depth=1 --branch "$ref" "$url" "$tmp_checkout")
             if command -v timeout >/dev/null 2>&1; then
                 if timeout "$git_fetch_timeout" "${clone_cmd[@]}"; then
                     cloned_url="$url"
@@ -1376,7 +1381,7 @@ prepare_verified_upstream() {
             abora_error "Tried branch fallbacks: $(ref_fallback_candidates "$selected_ref" | paste -sd ' ' -)"
             abora_error "If your mirror uses a different branch, run: sudo ABORA_REPO_REF=<branch> abora update"
         fi
-        abora_error "Check your internet connection, then run: sudo abora update"
+        abora_error "Check your internet connection and that the configured Abora source is publicly accessible, then run: sudo abora update"
         return 1
     fi
     if [[ "$cloned_ref" != "$selected_ref" ]]; then
