@@ -1,7 +1,7 @@
 # Abora OS v4.2.5 Solstice
 
 A maintenance update to Solstice. It fixes `abora update` asking for a GitHub login, adds a second update
-source, and ships Pairo as an opt-in testing preview.
+source, adds Back to the installer, and brings two previews: the CaliDE (BETA) desktop and Pairo.
 
 Released: **<RELEASE DATE>** · Tag: `v4.2.5` · Channel: `stable`
 
@@ -15,6 +15,8 @@ Released: **<RELEASE DATE>** · Tag: `v4.2.5` · Channel: `stable`
   `github.com/XenoTechWorks/Abora-OS`. It checks that source once per update and skips it if it has no usable
   repository, so it adds no delay while it's unused. `ABORA_REPO_GIT_URL` and `ABORA_REPO_GIT_URLS` still
   override both.
+- **The installer has a Back button.** Every question in the installer, and the final review, can go back to
+  the previous question, instead of a wrong pick meaning a reboot.
 - **Install failures keep more evidence.** When the installed system fails to build, the install log now also
   records the target disk's free space, inodes, mount options and recent kernel errors, which tell a full or
   read-only disk apart from a build bug.
@@ -28,6 +30,15 @@ service: the website pairing service isn't live yet. To try it:
 ```
 nix run github:AnimatedGTVR/Abora-OS/v4.2.5#pairo -- scan quick
 ```
+
+## New: CaliDE (BETA)
+
+CaliDE, the desktop from the CaliDE Foundation, is in the installer's desktop list as **CaliDE (BETA)**. It is a
+preview: expect rough edges, and choose another desktop for a system you depend on. CaliDE is built while
+installing, so the install needs internet and takes longer than other desktops.
+
+Only systems that choose CaliDE download it. Every other install and update is unchanged. To switch an
+installed system to CaliDE later, set the desktop with `abora config`, then run `sudo abora update`.
 
 ## Updating
 
@@ -51,8 +62,7 @@ the ISO against it before writing the USB stick.
 
 ## Not in this release
 
-CaliDE and the Sookie compositor, a gaming kernel option and the nixpkgs refresh are still in development and
-are not part of 4.2.5.
+A gaming kernel option and the nixpkgs refresh are still in development and are not part of 4.2.5.
 
 ---
 

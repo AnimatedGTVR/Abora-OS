@@ -172,7 +172,8 @@ fi
 # and copy the release-pinned target lock instead of regenerating it on the
 # half-installed target.
 if grep -q 'inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";' "$tmp_update_flake/flake.nix" \
-  && grep -q 'flake_engine write-installed --branch "$branch"' scripts/abora-installer.sh \
+  && ! grep -q 'calide' "$tmp_update_flake/flake.nix" \
+  && grep -q 'flake_engine write-installed --branch "$branch" --desktop "$desktop_profile"' scripts/abora-installer.sh \
   && grep -q '/etc/abora/target-flake.lock' scripts/abora-installer.sh \
   && grep -q 'cp /etc/abora/target-flake.lock "${cfgdir}/flake.lock"' scripts/abora-installer.sh \
   && grep -q 'write_installed_flake "$root"' scripts/abora-installer.sh \
@@ -194,6 +195,21 @@ if grep -q 'inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";' "$tmp_u
   pass "runtime: installed flake uses a release-pinned pure nixos-unstable input"
 else
   fail "runtime: installed flake uses a release-pinned pure nixos-unstable input"
+fi
+
+# CaliDE (beta) is its own flake input: the updater keeps it only on systems
+# that chose CaliDE, so no other system fetches it or fails along with it.
+tmp_update_calide="$(mktemp -d)"
+testlib_cleanup_paths+=("$tmp_update_calide")
+printf '{ ... }: {\n  abora.desktop = "calide";\n}\n' > "$tmp_update_calide/abora-local.nix"
+if ABORA_SYSTEM_CONFIG="$tmp_update_calide" ABORA_UI_LIB="$repo_dir/scripts/abora-ui.sh" bash scripts/abora-update.sh __test-write-flake >/dev/null \
+  && grep -q 'inputs.calide.url = "github:CaliDE-Foundation/DE?ref=codex/calide-abora-install-20261220";' "$tmp_update_calide/flake.nix" \
+  && grep -q 'inputs.calide.inputs.nixpkgs.follows = "nixpkgs";' "$tmp_update_calide/flake.nix" \
+  && grep -q 'outputs = { nixpkgs, calide, ... }: {' "$tmp_update_calide/flake.nix" \
+  && grep -q 'specialArgs.calidePackage = calide.packages.x86_64-linux.calide;' "$tmp_update_calide/flake.nix"; then
+  pass "runtime: updater keeps the CaliDE input only on systems that chose CaliDE"
+else
+  fail "runtime: updater keeps the CaliDE input only on systems that chose CaliDE"
 fi
 
 # The release a user chose (installer, `anix nixos`) is saved beside the config

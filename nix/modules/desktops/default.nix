@@ -23,4 +23,41 @@
   ./cosmic.nix
   ./mangowm.nix
   ./lumina.nix
+  ({ lib, pkgs, config, calidePackage ? null, ... }:
+    let
+      common = import ./common.nix { inherit config; };
+      package = if config.abora.calide.package != null then config.abora.calide.package else calidePackage;
+    in
+    {
+      config = lib.mkIf (common.enabled "calide") {
+        assertions = [
+          {
+            assertion = package != null;
+            message = "CaliDE (beta) needs its flake input. On an installed Abora system, run: sudo abora update (it adds CaliDE to /etc/nixos/flake.nix). On your own flake, set abora.calide.package.";
+          }
+        ];
+
+        services.dbus.enable = true;
+        services.displayManager = {
+          sessionPackages = lib.optional (package != null) package;
+          defaultSession = "cali";
+          autoLogin = common.autologin;
+        };
+        security.polkit.enable = true;
+        security.pam.services.cali-lock = { };
+        programs.dconf.enable = true;
+        environment.systemPackages = lib.optional (package != null) package
+          ++ [ pkgs.foot pkgs.polkit_gnome ];
+        environment.sessionVariables.CALI_POLKIT_AGENT =
+          "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
+        systemd.packages = lib.optional (package != null) package;
+        services.udev.packages = lib.optional
+          (package != null && package ? sookie) package.sookie;
+        xdg.portal = {
+          enable = true;
+          configPackages = lib.optional (package != null) package;
+          extraPortals = [ pkgs.xdg-desktop-portal-gnome pkgs.xdg-desktop-portal-gtk ];
+        };
+      };
+    })
 ]

@@ -348,4 +348,22 @@ else
 fi
 rm -rf "$tmp_rel"
 
+# Installs that did not choose CaliDE (beta) get the release lock without the
+# calide input and the nodes only it used: exactly the nixpkgs-only lock.
+eval "$(sed -n '/^lock_without_calide() {/,/^}$/p' scripts/abora-installer.sh)"
+tmp_lock="$(mktemp)"
+cat > "$tmp_lock" <<'LOCK'
+{"nodes":{"calide":{"inputs":{"gvdb":"gvdb","nixpkgs":["nixpkgs"],"sookie":"sookie"},"locked":{}},
+"gvdb":{"locked":{}},"sookie":{"inputs":{"nixpkgs":["nixpkgs"]},"locked":{}},
+"nixpkgs":{"locked":{"rev":"abc"}},"root":{"inputs":{"calide":"calide","nixpkgs":"nixpkgs"}}},
+"root":"root","version":7}
+LOCK
+if [[ "$(lock_without_calide "$tmp_lock" | jq -c '[(.nodes|keys), .nodes.root.inputs, .version]')" == '[["nixpkgs","root"],{"nixpkgs":"nixpkgs"},7]' ]] \
+  && grep -q 'elif \[\[ "$desktop_profile" == "calide" \]\]; then' scripts/abora-installer.sh; then
+  pass "runtime: installs without CaliDE get a lock with no CaliDE inputs"
+else
+  fail "runtime: installs without CaliDE get a lock with no CaliDE inputs"
+fi
+rm -f "$tmp_lock"
+
 testlib_finish

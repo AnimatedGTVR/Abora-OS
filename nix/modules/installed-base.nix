@@ -7,6 +7,7 @@ let
   # nixpkgs); Konsole is only the fallback for the window managers.
   nativeTerminals = {
     gnome = "kgx"; cosmic = "cosmic-term"; plasma = "konsole"; xfce = "xfce4-terminal";
+    calide = "foot";
     cinnamon = "gnome-terminal"; mate = "mate-terminal"; lxqt = "qterminal";
     pantheon = "io.elementary.terminal";
     # Their Abora desktop modules install these.

@@ -6,6 +6,7 @@ Environment overrides (empty counts as unset):
   ABORA_ISO_DIR      default $ABORA_OUT_DIR/iso
   ABORA_NIX_OUT_DIR  where Nix result links go (default $ABORA_OUT_DIR/nix)
   ABORA_VERSION_ID   Abora version instead of VERSION
+  ABORA_CALIDE_FLAKE Override the calide flake input (for example path:/path/to/DE)
   NIX_CONFIG         default enables nix-command and flakes
 
 The ISO is named abora-<YYYY.MM.DD>-x86_64-<tag>.iso. Desktop selection belongs
@@ -81,6 +82,10 @@ def build_iso(repo: Path, out_dir: Path, iso_dir: Path, nix_out_dir: Path, build
         "--option", "max-jobs", "auto",
         "--cores", "0",
     ]
+    calide_flake = env("ABORA_CALIDE_FLAKE")
+    if calide_flake:
+        print(f"Using CaliDE flake override: {calide_flake}", flush=True)
+        nix_args += ["--override-input", "calide", calide_flake]
 
     status = subprocess.run(nix_args).returncode
     if status != 0:

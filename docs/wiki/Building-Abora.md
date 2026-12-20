@@ -97,6 +97,14 @@ directories to the invoking user. If `ABORA_OUT_DIR` is on a `tmpfs` (such as
 `/tmp`), QEMU puts its growing VM disk and logs in persistent user storage
 under `~/.local/share/abora/qemu` instead, so the VM image cannot fill `/tmp`.
 
+To test the CaliDE (beta) desktop against a local CaliDE checkout before its
+changes are published, override the `calide` input for one build. This does not
+change the repository's pinned input:
+
+```sh
+ABORA_CALIDE_FLAKE=path:/path/to/CaliDE/DE make iso
+```
+
 ## Boot The ISO In QEMU
 
 ```sh

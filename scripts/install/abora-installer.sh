@@ -2887,6 +2887,19 @@ write_branding_assets() {
 # this is what `abora config` reads/edits later), and flake.nix. Every
 # user-supplied string goes through nix_string() first since these are all
 # double-quoted Nix string literals.
+# Prints a flake.lock without the calide input and the nodes only it used, for
+# systems that did not choose CaliDE: their flake.nix has no calide input, and
+# a lock that still names it would be rewritten on the first rebuild.
+lock_without_calide() {
+    jq '
+      def reach(n; l): [n] + ([(l.nodes[n].inputs // {})[] | select(type == "string")]
+                              | map(reach(.; l)) | add // []);
+      del(.nodes[.root].inputs.calide) as $l
+      | ($l | reach($l.root; $l) | unique) as $keep
+      | $l | .nodes |= with_entries(select(.key as $k | $keep | index($k)))
+    ' "$1"
+}
+
 write_installed_flake() {
     local root="${1:-/mnt}"
     local cfgdir="${root}/etc/nixos"
@@ -2896,8 +2909,9 @@ write_installed_flake() {
     [[ -n "$branch" ]] || die "This ISO does not name a stable NixOS release. Choose the unstable release."
     [[ -f /etc/abora/target-flake.lock ]] || die "Release target-flake.lock is missing."
     # The engine checks the branch name before it goes into the flake, then
-    # writes flake.nix and abora/nixos-release.
-    flake_engine write-installed --branch "$branch" --target "$root" >>"$config_log" 2>&1 \
+    # writes flake.nix and abora/nixos-release. Only a CaliDE install gets the
+    # calide input.
+    flake_engine write-installed --branch "$branch" --desktop "$desktop_profile" --target "$root" >>"$config_log" 2>&1 \
         || die "Could not write the system flake for ${branch}. See ${config_log}."
     if [[ "$nixos_release" == "stable" ]]; then
         # No lock ships for stable: resolve the branch now, so the system starts
@@ -2905,8 +2919,14 @@ write_installed_flake() {
         lock_user_flake "$root" || die "Could not resolve ${branch} (stable needs internet). See ${install_log}."
         jq -e --arg ref "$branch" '.nodes[.nodes[.root].inputs.nixpkgs].original.ref == $ref' "${cfgdir}/flake.lock" >/dev/null 2>&1 \
             || die "The lock for ${branch} does not pin that branch. See ${install_log}."
-    else
+    elif [[ "$desktop_profile" == "calide" ]]; then
+        # The release lock pins CaliDE (beta) alongside nixpkgs.
+        jq -e '.nodes[.root].inputs.calide' /etc/abora/target-flake.lock >/dev/null 2>&1 \
+            || die "This ISO's target-flake.lock does not pin CaliDE. Choose another desktop."
         cp /etc/abora/target-flake.lock "${cfgdir}/flake.lock"
+    else
+        lock_without_calide /etc/abora/target-flake.lock > "${cfgdir}/flake.lock" \
+            || die "Could not prepare the system's flake.lock. See ${config_log}."
     fi
     if flake_engine audit "${cfgdir}/flake.nix" >>"$config_log" 2>&1; then :; else
         die "Generated flake.nix still contains a local nixpkgs path. See ${config_log}."

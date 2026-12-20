@@ -1745,6 +1745,13 @@ validate_flake_syntax() {
     fi
 }
 
+# True when this system chose CaliDE (beta): its abora-local.nix selects the
+# calide desktop, or its flake.nix already has the calide input.
+system_uses_calide() {
+    grep -Eq 'abora\.desktop[[:space:]]*=[[:space:]]*"calide"' "$config_dir/abora-local.nix" 2>/dev/null \
+        || grep -q 'inputs\.calide\.url' "$config_dir/flake.nix" 2>/dev/null
+}
+
 # Regenerates flake.nix from scratch into a temp file, validates it, backs
 # up whatever was there before, and only then does the atomic `mv` — an
 # update must never leave the real flake.nix half-written or syntactically
@@ -1765,6 +1772,18 @@ write_installed_flake() {
     flake_tmp="$(mktemp "${flake_file}.tmp.XXXXXX")"
     update_tmp_files+=("$flake_tmp")
 
+    # CaliDE (beta) comes from its own flake input. Only systems that use it
+    # carry that input, so no other system fetches CaliDE or fails with it.
+    local calide_inputs="" calide_arg="" calide_special=""
+    if system_uses_calide; then
+        calide_inputs='  inputs.calide.url = "github:CaliDE-Foundation/DE?ref=codex/calide-abora-install-20261220";
+  inputs.calide.inputs.nixpkgs.follows = "nixpkgs";
+'
+        calide_arg="calide, "
+        calide_special='        specialArgs.calidePackage = calide.packages.x86_64-linux.calide;
+'
+    fi
+
     cat > "$flake_tmp" <<EOF
 {
   description = "Abora installed system";
@@ -1772,11 +1791,11 @@ write_installed_flake() {
   # v4 alpha. Avoid path:/etc/... here: on NixOS that path resolves through
   # /etc/static, which pure flake evaluation rejects as an absolute path.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/${nixos_branch}";
-  outputs = { nixpkgs, ... }: {
+${calide_inputs}  outputs = { nixpkgs, ${calide_arg}... }: {
     nixosConfigurations = {
       "${flake_config_name}" = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
-        modules = [
+${calide_special}        modules = [
           ./configuration.nix
         ];
       };
