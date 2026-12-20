@@ -548,6 +548,26 @@ append_failed_build_logs() {
     done < <(grep -aoE "builder for '[^']+\.drv' failed" "$log" 2>/dev/null | grep -oE "/nix/store/[^']+\.drv" | awk '!seen[$0]++' | tail -n 2)
 }
 
+# Preserve storage state before cleanup when the installed-system build fails.
+# A read-only remount can be caused by the target disk, a full host-backed VM
+# image, or filesystem errors; these details disappear with the live session.
+append_target_storage_diagnostics() {
+    local log="$1"
+    {
+        printf '\n===== target storage diagnostics =====\n'
+        printf '\n--- df -hT /mnt ---\n'
+        df -hT /mnt 2>&1 || true
+        printf '\n--- df -i /mnt ---\n'
+        df -i /mnt 2>&1 || true
+        printf '\n--- findmnt /mnt ---\n'
+        findmnt -T /mnt -o TARGET,SOURCE,FSTYPE,OPTIONS 2>&1 || true
+        printf '\n--- lsblk -f ---\n'
+        lsblk -f 2>&1 || true
+        printf '\n--- recent kernel warnings/errors ---\n'
+        dmesg --ctime --level=warn,err 2>&1 | tail -n 100 || dmesg 2>&1 | tail -n 100 || true
+    } >>"$log" 2>&1
+}
+
 # A failed install's log is in /tmp on the live system, which is gone after a
 # reboot. If the target's root is still mounted, keep a copy there too, where
 # it's readable after booting the live USB again or from another OS.
@@ -565,6 +585,9 @@ die() {
     err "$*"
     printf 'INSTALL ERROR: %s\n' "$*" >>"$install_log" 2>/dev/null || true
     append_failed_build_logs "$install_log" 2>/dev/null || true
+    if [[ "$*" == *"system build failed"* || "$*" == *"nixos-install failed"* ]]; then
+        append_target_storage_diagnostics "$install_log" 2>/dev/null || true
+    fi
     local facts
     facts="$(install_failure_facts "$install_log" 2>/dev/null || true)"
     [[ -n "$facts" ]] && printf 'WHAT FAILED:\n%s\n' "$facts" >>"$install_log" 2>/dev/null

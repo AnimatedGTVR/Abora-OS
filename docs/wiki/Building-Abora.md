@@ -92,6 +92,11 @@ make iso
 `make iso` builds the one universal installer ISO. There are no per-desktop
 editions: the installer asks which desktop to install.
 
+When the ISO is built through `sudo`, the builder returns its output
+directories to the invoking user. If `ABORA_OUT_DIR` is on a `tmpfs` (such as
+`/tmp`), QEMU puts its growing VM disk and logs in persistent user storage
+under `~/.local/share/abora/qemu` instead, so the VM image cannot fill `/tmp`.
+
 ## Boot The ISO In QEMU
 
 ```sh
@@ -115,6 +120,9 @@ For terminal-only QEMU output:
 ```sh
 make qemu-serial
 ```
+
+If the ISO output directory is not writable, QEMU automatically stores its
+VM disk and logs under `~/.local/share/abora/qemu`.
 
 ## Build The Full Release Bundle
 

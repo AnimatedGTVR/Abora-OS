@@ -8,7 +8,7 @@ Environment overrides (empty counts as unset):
   ABORA_QEMU_SERIAL_STDIO=1  keep the window, mirror guest serial output here
   ABORA_ISO_PATH           ISO to boot (default: newest *.iso in out/iso or out/)
   ABORA_QEMU_DISK          qcow2 test disk (default out/qemu/abora-qemu.qcow2)
-  ABORA_QEMU_DISK_SIZE     size when creating the disk (default 32G)
+  ABORA_QEMU_DISK_SIZE     size when creating the disk (default 64G)
   ABORA_QEMU_MEMORY_MB     default 4096
   ABORA_QEMU_CPUS          default 4
   ABORA_OUT_DIR, ABORA_ISO_DIR, ABORA_QEMU_DIR, ABORA_LOG_DIR
@@ -94,6 +94,20 @@ def has_gtk_display() -> bool:
     return any(line.startswith("gtk") for line in listing.stdout.splitlines())
 
 
+def filesystem_type(path: Path) -> str:
+    """Return the filesystem containing path, or an empty string if unknown."""
+    if not shutil.which("findmnt"):
+        return ""
+    result = subprocess.run(
+        ["findmnt", "-n", "-o", "FSTYPE", "--target", str(path)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        check=False,
+    )
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
 def main() -> int:
     repo = repo_root(__file__)
     out_dir = Path(env("ABORA_OUT_DIR") or repo / "out")
@@ -104,11 +118,27 @@ def main() -> int:
     disk_path = Path(env("ABORA_QEMU_DISK") or qemu_dir / "abora-qemu.qcow2")
     memory_mb = env("ABORA_QEMU_MEMORY_MB") or "4096"
     cpu_count = env("ABORA_QEMU_CPUS") or "4"
-    disk_size = env("ABORA_QEMU_DISK_SIZE") or "32G"
+    disk_size = env("ABORA_QEMU_DISK_SIZE") or "64G"
     requested_boot = env("ABORA_QEMU_BOOT") or "iso"
     nographic = env("ABORA_QEMU_NOGRAPHIC") == "1"
     fresh = env("ABORA_QEMU_FRESH") == "1"
     serial_stdio = env("ABORA_QEMU_SERIAL_STDIO") == "1"
+
+    # A qcow2 disk can grow to tens of GiB during a NixOS installation. Host
+    # /tmp is often a much smaller tmpfs; exhausting it can turn guest writes
+    # into disk errors and leave the target filesystem read-only. Keep the VM
+    # disk and logs in persistent per-user storage when the selected output
+    # root is tmpfs, unless the caller explicitly selected QEMU/log directories.
+    if (
+        not env("ABORA_QEMU_DIR")
+        and not env("ABORA_LOG_DIR")
+        and filesystem_type(out_dir) == "tmpfs"
+    ):
+        persistent = Path.home() / ".local" / "share" / "abora" / "qemu"
+        qemu_dir, log_dir = persistent / "disks", persistent / "logs"
+        if not env("ABORA_QEMU_DISK"):
+            disk_path = qemu_dir / "abora-qemu.qcow2"
+        note(f"QEMU output is on tmpfs; keeping the VM disk and logs in {persistent}.")
 
     for tool in ("qemu-system-x86_64", "qemu-img"):
         if not shutil.which(tool):
@@ -130,8 +160,28 @@ def main() -> int:
         note(f"ISO not found: {iso_path}")
         return 1
 
-    for directory in (out_dir, iso_dir, qemu_dir, log_dir):
-        directory.mkdir(parents=True, exist_ok=True)
+    try:
+        for directory in (out_dir, iso_dir):
+            directory.mkdir(parents=True, exist_ok=True)
+        qemu_dir.mkdir(parents=True, exist_ok=True)
+        log_dir.mkdir(parents=True, exist_ok=True)
+    except PermissionError as exc:
+        if env("ABORA_QEMU_DIR") or env("ABORA_LOG_DIR"):
+            note(f"Cannot create QEMU output directory: {exc}")
+            return 1
+        # An ISO built with sudo may leave out/ owned by root. Keep the ISO
+        # readable there, but put the VM disk and logs in user-owned storage.
+        fallback = Path.home() / ".local" / "share" / "abora" / "qemu"
+        qemu_dir, log_dir = fallback / "disks", fallback / "logs"
+        if not env("ABORA_QEMU_DISK"):
+            disk_path = qemu_dir / "abora-qemu.qcow2"
+        try:
+            qemu_dir.mkdir(parents=True, exist_ok=True)
+            log_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as fallback_exc:
+            note(f"Cannot create fallback QEMU output directories: {fallback_exc}")
+            return 1
+        note(f"QEMU output directory is not writable; using {fallback}.")
 
     # Fresh disk: wipe the old image so installation starts clean.
     if fresh and disk_path.is_file():
