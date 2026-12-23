@@ -6,6 +6,9 @@ Environment overrides (empty counts as unset):
   ABORA_QEMU_FRESH=1       delete the test disk first, for a clean install
   ABORA_QEMU_NOGRAPHIC=1   headless: serial console and QEMU monitor in this terminal
   ABORA_QEMU_SERIAL_STDIO=1  keep the window, mirror guest serial output here
+  ABORA_QEMU_POINTER       tablet (default; follows the host cursor) or mouse (relative, for games'
+                           mouse-look: click the window to capture it, Ctrl+Alt+G releases it)
+  ABORA_QEMU_AUDIO         pipewire, pa or none (default: pipewire or pa when the host runs it; graphical only)
   ABORA_ISO_PATH           ISO to boot (default: newest *.iso in out/iso or out/)
   ABORA_QEMU_DISK          qcow2 test disk (default out/qemu/abora-qemu.qcow2)
   ABORA_QEMU_DISK_SIZE     size when creating the disk (default 64G)
@@ -62,6 +65,18 @@ def xorriso_extract(iso: Path, inner: str, target: Path) -> None:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
+
+
+def host_audio_backend(requested: str | None) -> str | None:
+    """The QEMU audio backend for the host's sound server, or None for a silent VM."""
+    if requested:
+        return None if requested == "none" else requested
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+    if (runtime / "pipewire-0").exists():
+        return "pipewire"
+    if (runtime / "pulse" / "native").exists():
+        return "pa"
+    return None
 
 
 def serial_boot_entry(cfg: Path) -> tuple[str, str, str]:
@@ -284,7 +299,16 @@ def main() -> int:
         args += ["-nographic", "-serial", "mon:stdio"]
     else:
         args += ["-display", "gtk,show-cursor=on,grab-on-hover=off" if has_gtk_display() else "sdl,grab-on-hover=off"]
-        args += ["-vga", "virtio", "-usb", "-device", "usb-tablet"]
+        # A tablet reports absolute positions, which games can't use for mouse-look.
+        pointer = env("ABORA_QEMU_POINTER") or "tablet"
+        if pointer not in ("tablet", "mouse"):
+            note(f"Invalid ABORA_QEMU_POINTER: {pointer} (use tablet or mouse).")
+            return 1
+        args += ["-vga", "virtio", "-usb", "-device", "usb-tablet" if pointer == "tablet" else "usb-mouse"]
+        audio = host_audio_backend(env("ABORA_QEMU_AUDIO"))
+        if audio:
+            # An HDA card wired to the host's sound server, so games and media play sound.
+            args += ["-audiodev", f"{audio},id=snd0", "-device", "intel-hda", "-device", "hda-duplex,audiodev=snd0"]
         args += ["-serial", "stdio" if serial_stdio else f"file:{serial_log}"]
 
     if boot_mode == "iso":
@@ -297,6 +321,8 @@ def main() -> int:
         print(f"  Serial log: {serial_log}")
     if serial_stdio and not nographic:
         print("  Serial: live output mirrored into this terminal")
+    if not nographic and (env("ABORA_QEMU_POINTER") or "tablet") == "mouse":
+        print("  Mouse: click the window to capture it for games; Ctrl+Alt+G releases it.")
     print("  Close the QEMU window or press Ctrl+C here to stop the VM.")
     print("", flush=True)
 
