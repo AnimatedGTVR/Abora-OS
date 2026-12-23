@@ -3,7 +3,7 @@
 A maintenance update to Solstice. It fixes `abora update` asking for a GitHub login, adds a second update
 source, adds Back to the installer, and brings two previews: the CaliDE (BETA) desktop and Pairo.
 
-Released: **<RELEASE DATE>** · Tag: `v4.2.5` · Channel: `stable`
+Released: **December 23, 2026** · Tag: `v4.2.5` · Channel: `stable`
 
 ## Fixed
 
