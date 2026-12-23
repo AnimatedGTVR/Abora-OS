@@ -130,6 +130,11 @@ CHECKS: tuple[Check, ...] = (
         grep('-q', 'Installing your own NixOS flake', 'docs/wiki/Installation.md'),
     ),
     Check(
+        'static: CaliDE turns on a display manager, so its session starts instead of a tty',
+        grep('-Fq', 'gdm.enable = true;', 'nix/modules/desktops/default.nix'),
+        grep('-Fq', 'defaultSession = "cali";', 'nix/modules/desktops/default.nix'),
+    ),
+    Check(
         'static: installs carry no duplicate terminal/browser, and minimal installs stay lean',
         grep('-Fq', 'needsFallbackTerminal = graphical && !(nativeTerminals ? ${desktop});', 'nix/modules/installed-base.nix'),
         grep('-Fq', 'lib.optional (needsFallbackTerminal && !minimal) kdePackages.konsole', 'nix/modules/installed-base.nix'),

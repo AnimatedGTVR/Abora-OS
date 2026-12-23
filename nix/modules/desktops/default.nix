@@ -38,7 +38,11 @@
         ];
 
         services.dbus.enable = true;
+        services.dbus.packages = lib.optional (package != null) package;
         services.displayManager = {
+          # CaliDE logs in through GDM, as its own live image does. Without a
+          # display manager the session is never offered and boot stops at a tty.
+          gdm.enable = true;
           sessionPackages = lib.optional (package != null) package;
           defaultSession = "cali";
           autoLogin = common.autologin;

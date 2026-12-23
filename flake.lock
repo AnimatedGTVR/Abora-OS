@@ -10,11 +10,11 @@
         "sookie": "sookie"
       },
       "locked": {
-        "lastModified": 1797744680,
-        "narHash": "sha256-guP3Fu/fz4gCOkUGcFoL8nfKFAa25H+OdOQFTEpteyw=",
+        "lastModified": 1797809373,
+        "narHash": "sha256-7/JgJz8XtlrXffcee+8n/n+quoULJb4AVFg6OnrWuSg=",
         "owner": "CaliDE-Foundation",
         "repo": "DE",
-        "rev": "879da9e8baf792a4ca8a74154591623281dce0dc",
+        "rev": "72e6efd6f8a8eaa87d8f87bc1b624d30041669a9",
         "type": "github"
       },
       "original": {
