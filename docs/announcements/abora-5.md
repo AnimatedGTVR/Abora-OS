@@ -2,11 +2,24 @@
 
 Two pieces of news today: an update you can install now, and the plan for what comes next.
 
+> **On Abora 4.1, 4.1.1 or 4.2? Read this first.** Plain `sudo abora update` stops with a GitHub login prompt or
+> "Could not resolve an Abora update ref" on these versions. Run these two lines once instead:
+>
+> ```
+> r=$(ls -d /nix/store/*-abora-update-0.1.0/bin/abora-update | head -n 1); echo "$r"
+> sudo ABORA_REPO_GIT_URL=https://github.com/AnimatedGTVR/Abora-OS.git ABORA_UPDATE_RESOLVER_BIN="$r" abora update
+> ```
+>
+> The first line should print a path ending in `-abora-update-0.1.0/bin/abora-update`; if it prints nothing,
+> [open an issue](https://github.com/AnimatedGTVR/Abora-OS/issues) instead. After this one update, plain
+> `sudo abora update` works again. On 4.0, run `sudo abora update` twice.
+
 ## Available now: Abora OS v4.2.5
 
 A small update to Solstice:
 
-- **`abora update` no longer asks for a GitHub login**, and it can fall back to a second update source.
+- **`abora update` works again**: it no longer asks for a GitHub login or fails to find its release resolver,
+  and it can fall back to a second update source.
 - **The installer has a Back button** on every question, so a wrong pick no longer means starting over.
 - **CaliDE (BETA)** is a new optional desktop in the installer. It's a preview, so pick another desktop for a
   system you depend on.

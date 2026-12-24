@@ -50,7 +50,7 @@ installed system to CaliDE later, set the desktop with `abora config`, then run 
 sudo abora update
 ```
 
-- **On 4.2:** run these two lines once instead of plain `sudo abora update`. The 4.2 updater has two bugs that stop it:
+- **On 4.1, 4.1.1 or 4.2:** run these two lines once instead of plain `sudo abora update`. These updaters have two bugs that stop them:
   it asks for a GitHub login, and it can't find its own release resolver ("Could not resolve an Abora update
   ref"). They point it at the right repository and at the resolver already on your system. After that,
   the new updater takes over and plain `sudo abora update` works again.
@@ -63,7 +63,6 @@ sudo abora update
   The first line should print a path ending in `-abora-update-0.1.0/bin/abora-update`. If it prints nothing,
   don't run the second line: [open an issue](https://github.com/AnimatedGTVR/Abora-OS/issues) instead.
 
-- **On 4.1 or 4.1.1:** one update is enough.
 - **On 4.0:** run `sudo abora update` twice. The first run installs the newer updater and the second uses it.
 
 No reinstall is needed. Release files: `abora-<stamp>-x86_64-v4.2.5.iso`, with `SHA256SUMS-v4.2.5.txt`. Check
