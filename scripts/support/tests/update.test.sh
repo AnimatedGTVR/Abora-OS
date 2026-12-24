@@ -15,7 +15,7 @@ source "$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../release" && pwd
 if grep -q 'writeShellScriptBin "abora-update"' nix/modules/installed-base.nix \
   && grep -q 'makeBinaryWrapper .*"$out/bin/abora-update-core"' nix/pkgs/abora-update.nix \
   && grep -q 'command -v abora-update-core' scripts/support/abora-update.sh \
-  && ! grep -q 'command -v abora-update 2>/dev/null' scripts/support/abora-update.sh; then
+  && sed -n '/^resolve_resolver_bin()/,/^}/p' scripts/support/abora-update.sh | grep -q "grep -qs 'ABORA_UPDATE_COMMAND'"; then
   pass "runtime: public updater and internal resolver have distinct command names"
 else
   fail "runtime: updater command-name collision would recurse into the shell wrapper"
@@ -37,6 +37,109 @@ if [[ "$_staged" == "abora/installed-base.nix abora/theme.conf configuration.nix
 else
   fail "runtime: the updater stages the flake's files, not private ones (staged: $_staged)"
 fi
+# Regression for #60: public update sources must never prompt for GitHub
+# credentials, including ref discovery and failed clone fallback.
+tmp_update_git="$(mktemp -d)"
+testlib_cleanup_paths+=("$tmp_update_git")
+if (
+    updater="scripts/support/abora-update.sh"
+    unset ABORA_REPO_GIT_URL ABORA_REPO_GIT_URLS ABORA_RELEASE_TAGS ABORA_REMOTE_REFS
+    eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
+    [[ "$repo_git_url" == https://github.com/AnimatedGTVR/Abora-OS.git ]] || exit 1
+    [[ "$repo_git_fallbacks" == "$repo_git_url https://github.com/XenoTechWorks/Abora-OS.git" ]] || exit 1
+    ABORA_REPO_GIT_URL=https://example.invalid/mirror.git
+    eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
+    [[ "$repo_git_fallbacks" == "https://example.invalid/mirror.git https://github.com/AnimatedGTVR/Abora-OS.git https://github.com/XenoTechWorks/Abora-OS.git" ]] || exit 1
+    # A primary that is one of the defaults is not probed twice.
+    ABORA_REPO_GIT_URL=https://github.com/XenoTechWorks/Abora-OS.git
+    eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
+    [[ "$repo_git_fallbacks" == "https://github.com/XenoTechWorks/Abora-OS.git https://github.com/AnimatedGTVR/Abora-OS.git" ]] || exit 1
+    ABORA_REPO_GIT_URLS=https://example.invalid/only.git
+    eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
+    [[ "$repo_git_fallbacks" == "$ABORA_REPO_GIT_URLS" ]] || exit 1
+    unset ABORA_REPO_GIT_URL ABORA_REPO_GIT_URLS
+    eval "$(sed -n '/^repo_git_url=/,/^repo_ref=/{ /^repo_ref=/d; p; }' "$updater")"
+
+    # Source the real functions, not a separate implementation.
+    for fn in prune_unusable_repo_sources list_release_tags remote_ref_exists ref_fallback_candidates prepare_verified_upstream; do
+        eval "$(awk -v fn="$fn" '$0 == fn "() {" {p=1} p {print} p && /^}$/ {exit}' "$updater")"
+    done
+    abora_info() { :; }
+    abora_warn() { :; }
+    abora_error() { :; }
+    validate_upstream_checkout() { [[ -f "$1/VERSION" ]]; }
+    update_tmp_dirs=()
+    upstream_dir="$tmp_update_git/upstream"
+    git_fetch_timeout=5
+    mkdir -p "$tmp_update_git/bin" "$upstream_dir"
+    printf 'previous\n' > "$upstream_dir/VERSION"
+    export PATH="$tmp_update_git/bin:$PATH"
+    export UPDATE_GIT_LOG="$tmp_update_git/git.log"
+    # Deliberately start with interactive values; only updater Git calls
+    # should override them, not the calling user's environment.
+    export GIT_TERMINAL_PROMPT=1 GIT_ASKPASS=unexpected SSH_ASKPASS=unexpected
+    cat > "$tmp_update_git/bin/git" <<'GIT'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$GIT_TERMINAL_PROMPT" == 0 && "$GIT_ASKPASS" == false && "$SSH_ASKPASS" == false ]] || exit 91
+[[ "$1" == -c && "$2" == credential.helper= ]] || exit 92
+shift 2
+printf '%s\n' "$*" >> "$UPDATE_GIT_LOG"
+[[ "$*" == *https://github.com/AnimatedGTVR/Abora-OS.git* ]] || exit 128
+case "$1" in
+    ls-remote)
+        case "$*" in
+            *'--tags'*'refs/tags/*') printf 'abc\trefs/tags/v4.2\n' ;;
+            *'--heads'*'edge') printf 'abc\trefs/heads/edge\n' ;;
+            *) exit 2 ;;
+        esac ;;
+    clone)
+        dest="${!#}"
+        mkdir -p "$dest/.git"
+        printf '4.2\n' > "$dest/VERSION" ;;
+    *) exit 93 ;;
+esac
+GIT
+    chmod +x "$tmp_update_git/bin/git"
+    [[ "$(list_release_tags)" == v4.2 ]] || exit 1
+    remote_ref_exists edge || exit 1
+    # Explicit fallback sources still work even if the first is inaccessible.
+    repo_git_fallbacks="https://example.invalid/unavailable.git $repo_git_url"
+    [[ "$(list_release_tags)" == v4.2 ]] || exit 1
+    remote_ref_exists edge || exit 1
+    prepare_verified_upstream edge || exit 1
+    [[ "$(cat "$upstream_dir/VERSION")" == 4.2 && ! -e "$upstream_dir/.git" ]] || exit 1
+    grep -q 'clone .*https://example.invalid/unavailable.git' "$UPDATE_GIT_LOG" || exit 1
+    grep -q 'clone .*https://github.com/AnimatedGTVR/Abora-OS.git' "$UPDATE_GIT_LOG" || exit 1
+    # The XenoTechWorks fallback is probed non-interactively, and while that
+    # repository does not exist the updater falls through to the next source.
+    : > "$UPDATE_GIT_LOG"
+    repo_git_fallbacks="https://example.invalid/unavailable.git https://github.com/XenoTechWorks/Abora-OS.git $repo_git_url"
+    [[ "$(list_release_tags)" == v4.2 ]] || exit 1
+    grep -q 'ls-remote .*https://github.com/XenoTechWorks/Abora-OS.git' "$UPDATE_GIT_LOG" || exit 1
+    # An optional default with no usable repository is probed once and then
+    # skipped; the primary and explicit sources are never pruned.
+    : > "$UPDATE_GIT_LOG"
+    repo_git_sources_checked=0
+    repo_git_fallbacks="$repo_git_url https://github.com/XenoTechWorks/Abora-OS.git"
+    prune_unusable_repo_sources
+    [[ "$repo_git_fallbacks" == "$repo_git_url" ]] || exit 1
+    [[ "$(grep -c 'XenoTechWorks' "$UPDATE_GIT_LOG")" == 1 ]] || exit 1
+    repo_git_fallbacks="$repo_git_url https://github.com/XenoTechWorks/Abora-OS.git"
+    prune_unusable_repo_sources
+    [[ "$repo_git_fallbacks" == *XenoTechWorks* ]] || exit 1
+    repo_git_sources_checked=0
+    ABORA_REPO_GIT_URLS="$repo_git_fallbacks" prune_unusable_repo_sources
+    [[ "$repo_git_fallbacks" == *XenoTechWorks* ]] || exit 1
+    repo_git_fallbacks="https://example.invalid/unavailable.git"
+    if prepare_verified_upstream edge; then exit 1; fi
+    [[ "$(cat "$upstream_dir/VERSION")" == 4.2 && "$GIT_TERMINAL_PROMPT" == 1 ]] || exit 1
+); then
+    pass "runtime: updater uses the public remote, never prompts, and preserves checkout on failed fetch"
+else
+    fail "runtime: updater public remote and non-interactive Git fallback (#60)"
+fi
+
 
 # The flake writer test below creates this and later updater tests reuse it.
 tmp_update_flake="$(mktemp -d)"
@@ -97,7 +200,8 @@ fi
 # and copy the release-pinned target lock instead of regenerating it on the
 # half-installed target.
 if grep -q 'inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";' "$tmp_update_flake/flake.nix" \
-  && grep -q 'flake_engine write-installed --branch "$branch"' scripts/abora-installer.sh \
+  && ! grep -q 'calide' "$tmp_update_flake/flake.nix" \
+  && grep -q 'flake_engine write-installed --branch "$branch" --desktop "$desktop_profile"' scripts/abora-installer.sh \
   && grep -q '/etc/abora/target-flake.lock' scripts/abora-installer.sh \
   && grep -q 'cp /etc/abora/target-flake.lock "${cfgdir}/flake.lock"' scripts/abora-installer.sh \
   && grep -q 'write_installed_flake "$root"' scripts/abora-installer.sh \
@@ -119,6 +223,21 @@ if grep -q 'inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";' "$tmp_u
   pass "runtime: installed flake uses a release-pinned pure nixos-unstable input"
 else
   fail "runtime: installed flake uses a release-pinned pure nixos-unstable input"
+fi
+
+# CaliDE (beta) is its own flake input: the updater keeps it only on systems
+# that chose CaliDE, so no other system fetches it or fails along with it.
+tmp_update_calide="$(mktemp -d)"
+testlib_cleanup_paths+=("$tmp_update_calide")
+printf '{ ... }: {\n  abora.desktop = "calide";\n}\n' > "$tmp_update_calide/abora-local.nix"
+if ABORA_SYSTEM_CONFIG="$tmp_update_calide" ABORA_UI_LIB="$repo_dir/scripts/abora-ui.sh" bash scripts/abora-update.sh __test-write-flake >/dev/null \
+  && grep -q 'inputs.calide.url = "github:CaliDE-Foundation/DE?ref=codex/calide-abora-install-20261220";' "$tmp_update_calide/flake.nix" \
+  && grep -q 'inputs.calide.inputs.nixpkgs.follows = "nixpkgs";' "$tmp_update_calide/flake.nix" \
+  && grep -q 'outputs = { nixpkgs, calide, ... }: {' "$tmp_update_calide/flake.nix" \
+  && grep -q 'specialArgs.calidePackage = calide.packages.x86_64-linux.calide;' "$tmp_update_calide/flake.nix"; then
+  pass "runtime: updater keeps the CaliDE input only on systems that chose CaliDE"
+else
+  fail "runtime: updater keeps the CaliDE input only on systems that chose CaliDE"
 fi
 
 # The release a user chose (installer, `anix nixos`) is saved beside the config
@@ -692,5 +811,26 @@ if grep -q '^require_minimum_free_space()' scripts/abora-update.sh \
 else
   fail "runtime: updater hard-stops on critically low free space instead of just warning"
 fi
+
+# Regression: on installed systems the shell updater's own `abora-update`
+# command shadowed the Vanta core of the same name, so the updater called
+# itself as the resolver and every update failed with "Could not resolve an
+# Abora update ref". The lookup must prefer abora-update-core and never pick
+# the shell updater.
+tmp_resolver_path="$(mktemp -d)"
+tmp_resolver_fn="$(mktemp)"
+sed -n '/^resolve_resolver_bin()/,/^}/p' scripts/abora-update.sh > "$tmp_resolver_fn"
+printf '#!/bin/sh\nexec env ABORA_UPDATE_COMMAND=abora-update bash /etc/abora/update.sh "$@"\n' > "$tmp_resolver_path/abora-update"
+printf '#!/bin/sh\necho core\n' > "$tmp_resolver_path/abora-update-core"
+chmod +x "$tmp_resolver_path/abora-update" "$tmp_resolver_path/abora-update-core"
+_rb_both="$(env -u ABORA_UPDATE_RESOLVER_BIN PATH="$tmp_resolver_path:/usr/bin:/bin" bash -c "source '$tmp_resolver_fn'; resolve_resolver_bin")"
+rm "$tmp_resolver_path/abora-update-core"
+_rb_wrapper_only="$(env -u ABORA_UPDATE_RESOLVER_BIN PATH="$tmp_resolver_path:/usr/bin:/bin" bash -c "source '$tmp_resolver_fn'; resolve_resolver_bin")"
+if [[ "$_rb_both" == "$tmp_resolver_path/abora-update-core" && "$_rb_wrapper_only" != "$tmp_resolver_path/abora-update" ]]; then
+  pass "runtime: updater finds the Vanta core, never itself, as its resolver"
+else
+  fail "runtime: updater finds the Vanta core, never itself, as its resolver (both=$_rb_both wrapper-only=$_rb_wrapper_only)"
+fi
+rm -rf "$tmp_resolver_path" "$tmp_resolver_fn"
 
 testlib_finish

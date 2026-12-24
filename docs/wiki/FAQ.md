@@ -8,9 +8,9 @@ Abora OS is a distro project built on top of NixOS with a focus on a simpler fir
 
 Abora is still NixOS-based, but it adds its own live image flow, installer experience, branding, update path, desktop profiles, support tools, and ANIX workflows, including `anix package` for installing nixpkgs packages without a rebuild.
 
-## What is Abora OS v4.2 Solstice?
+## What is Abora OS v4.2.5 Solstice?
 
-Abora OS v4.2 Solstice is the current alpha release line: a safer, simpler Abora. `anix` becomes the one
+Abora OS v4.2.5 Solstice is the current alpha release line: a safer, simpler Abora. `anix` becomes the one
 command (`abora` is its old name), system changes run as transactions that roll themselves back when they
 fail ([ASA](ASA.md)), `anix doctor` explains and repairs problems, `anix package install` replaces TinyPM,
 and the installer explains failures precisely. See [RELEASE_NOTES.md](../../RELEASE_NOTES.md).

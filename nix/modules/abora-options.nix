@@ -131,10 +131,17 @@ in
         "none" "gnome" "plasma" "hyprland" "sway" "xfce" "cinnamon" "mate"
         "budgie" "lxqt" "pantheon" "i3"
         "awesome" "openbox" "niri" "river" "qtile" "bspwm" "fluxbox"
-        "icewm" "herbstluftwm" "cosmic" "mangowm" "lumina"
+        "icewm" "herbstluftwm" "cosmic" "mangowm" "lumina" "calide"
       ];
       default     = "cosmic";
       description = "Desktop environment or window manager to enable.";
+    };
+
+    calide.package = lib.mkOption {
+      type = lib.types.nullOr lib.types.package;
+      default = null;
+      example = lib.literalExpression "inputs.calide.packages.x86_64-linux.calide";
+      description = "CaliDE package built for this system, supplied by a CaliDE flake input.";
     };
 
     # ── Hardware ────────────────────────────────────────────────────────────

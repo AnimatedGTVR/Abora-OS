@@ -1,7 +1,7 @@
 # nixosModules.default: Abora on an existing NixOS flake, the flake-input form of
 # `abora adopt-nixos`. Existing users, homes and settings are kept (abora.user.name
 # stays null unless set). See docs/wiki/Installation.md, "Existing NixOS Systems".
-{ self, nixpkgs }:
+{ self, nixpkgs, calide }:
 { ... }:
 let
   # Abora's own pinned nixpkgs, not the module's arguments: `imports` can't depend on them.
@@ -96,4 +96,5 @@ in
 
   # As in `abora adopt-nixos`: Abora leaves the existing desktop alone unless asked.
   abora.desktop = lib.mkDefault "none";
+  abora.calide.package = lib.mkDefault calide.packages.x86_64-linux.calide;
 }

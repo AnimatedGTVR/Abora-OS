@@ -50,6 +50,18 @@ CHECKS: tuple[Check, ...] = (
         grep('-q', 'make doctor', 'docs/release-checklist.md'),
         fail_name='developer doctor must document nixpkgs and daemon/store failures',
     ),
+    Check(
+        'runtime: ISO builder can use a local CaliDE flake checkout for integration testing',
+        grep('-q', 'ABORA_CALIDE_FLAKE', 'scripts/build-iso.py'),
+        grep('-Fq', '"--override-input", "calide"', 'scripts/build-iso.py'),
+        grep('-q', 'ABORA_CALIDE_FLAKE', 'docs/wiki/Building-Abora.md'),
+    ),
+    Check(
+        'runtime: installed Abora configs fetch the CaliDE review branch',
+        grep('-Fq', 'codex/calide-abora-install-20261220', 'flake.nix'),
+        grep('-Fq', 'codex/calide-abora-install-20261220', 'tools/abora-installer/src/flake.rs'),
+        grep('-Fq', 'codex/calide-abora-install-20261220', 'scripts/support/abora-update.sh'),
+    ),
     # The target system must be built through the generated flake, but from a
     # stable /tmp copy, then handed to nixos-install with --system. Building
     # directly from /mnt/etc/nixos lets nixos-install/nix lock-file writes
@@ -118,6 +130,11 @@ CHECKS: tuple[Check, ...] = (
         grep('-q', 'Installing your own NixOS flake', 'docs/wiki/Installation.md'),
     ),
     Check(
+        'static: CaliDE turns on a display manager, so its session starts instead of a tty',
+        grep('-Fq', 'gdm.enable = true;', 'nix/modules/desktops/default.nix'),
+        grep('-Fq', 'defaultSession = "cali";', 'nix/modules/desktops/default.nix'),
+    ),
+    Check(
         'static: installs carry no duplicate terminal/browser, and minimal installs stay lean',
         grep('-Fq', 'needsFallbackTerminal = graphical && !(nativeTerminals ? ${desktop});', 'nix/modules/installed-base.nix'),
         grep('-Fq', 'lib.optional (needsFallbackTerminal && !minimal) kdePackages.konsole', 'nix/modules/installed-base.nix'),
@@ -132,7 +149,7 @@ CHECKS: tuple[Check, ...] = (
     ),
     Check(
         'static: nixosModules.default lays out every file abora adopt-nixos copies',
-        grep('-Fq', 'default = import ./nix/modules/abora-flake.nix { inherit self nixpkgs; };', 'flake.nix'),
+        grep('-Fq', 'default = import ./nix/modules/abora-flake.nix { inherit self nixpkgs calide; };', 'flake.nix'),
         grep('-Fq', 'abora.nixosModules.default', 'scripts/abora-adopt-nixos.sh'),
         *(grep('-Fq', f'"{pair}"', 'nix/modules/abora-flake.nix') for pair in _adopt_layout()),
         fail_name='nix/modules/abora-flake.nix must list every file abora-adopt-nixos.sh copies',

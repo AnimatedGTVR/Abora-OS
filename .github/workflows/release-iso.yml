@@ -104,7 +104,7 @@ jobs:
         run: |
           set -euxo pipefail
           tag="${{ steps.version.outputs.tag }}"
-          title="Abora OS v4.2 Solstice (${tag})"
+          title="Abora OS v4.2.5 Solstice (${tag})"
           notes_file="out/release/RELEASE_NOTES-${tag}.md"
           shopt -s nullglob
           # This build is the only one made with RELEASE_STAGE=stable, so its

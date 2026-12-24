@@ -309,6 +309,7 @@ min_out="$(bash -c "
   source scripts/config/abora-desktop-profiles.sh
   source '$tmp_min'
   release_all_desktops() { desktop_profile=full-list; }
+  offer_back() { :; }; step_back() { return 1; }
   menu() { shift; printf '%s\n' \"\$@\" > '$tmp_min.rows'; MENU_RESULT=\"\$PICK\"; }
   PICK=4; release_minimal_desktop; printf 'pick4=%s\n' \"\$desktop_profile\"
   PICK=9; release_minimal_desktop; printf 'pick9=%s\n' \"\$desktop_profile\"
@@ -327,7 +328,7 @@ tmp_rel="$(mktemp -d)"
 sed -n '/^nixos_stable_branch()/,/^release_style()/p' scripts/abora-installer.sh | sed '$d' > "$tmp_rel/funcs.sh"
 rel_run() {
   bash -c "
-    release_header() { :; }; msg() { :; }
+    release_header() { :; }; msg() { :; }; offer_back() { :; }; step_back() { return 1; }
     menu() { MENU_RESULT=\"\$PICK\"; }
     source '$tmp_rel/funcs.sh'
     nixos_release=unstable
@@ -346,5 +347,34 @@ else
   fail "runtime: installer offers the stable NixOS release only when the ISO names one ($rel_stable | $rel_rolling | $rel_none | $rel_odd)"
 fi
 rm -rf "$tmp_rel"
+
+# Installs that did not choose CaliDE (beta) get the release lock without the
+# calide input and the nodes only it used: exactly the nixpkgs-only lock.
+eval "$(sed -n '/^lock_without_calide() {/,/^}$/p' scripts/abora-installer.sh)"
+tmp_lock="$(mktemp)"
+cat > "$tmp_lock" <<'LOCK'
+{"nodes":{"calide":{"inputs":{"gvdb":"gvdb","nixpkgs":["nixpkgs"],"sookie":"sookie"},"locked":{}},
+"gvdb":{"locked":{}},"sookie":{"inputs":{"nixpkgs":["nixpkgs"]},"locked":{}},
+"nixpkgs":{"locked":{"rev":"abc"}},"root":{"inputs":{"calide":"calide","nixpkgs":"nixpkgs"}}},
+"root":"root","version":7}
+LOCK
+if [[ "$(lock_without_calide "$tmp_lock" | jq -c '[(.nodes|keys), .nodes.root.inputs, .version]')" == '[["nixpkgs","root"],{"nixpkgs":"nixpkgs"},7]' ]] \
+  && grep -q 'elif \[\[ "$desktop_profile" == "calide" \]\]; then' scripts/abora-installer.sh; then
+  pass "runtime: installs without CaliDE get a lock with no CaliDE inputs"
+else
+  fail "runtime: installs without CaliDE get a lock with no CaliDE inputs"
+fi
+rm -f "$tmp_lock"
+
+# Batch mode: the params file must be read after detect_defaults, or the
+# live ISO's timezone/keyboard overwrite the ones the file chose.
+_batch_block="$(sed -n '/^main() {$/,/^        run_install$/p' scripts/abora-installer.sh)"
+_detect_line="$(grep -n 'detect_defaults' <<< "$_batch_block" | head -n 1 | cut -d: -f1)"
+_source_line="$(grep -n 'source "\$batch_params_file"' <<< "$_batch_block" | head -n 1 | cut -d: -f1)"
+if [[ -n "$_detect_line" && -n "$_source_line" && "$_detect_line" -lt "$_source_line" ]]; then
+  pass "installer: batch params override live-system defaults (timezone, keyboard)"
+else
+  fail "installer: batch params override live-system defaults (detect=$_detect_line source=$_source_line)"
+fi
 
 testlib_finish

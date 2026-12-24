@@ -25,7 +25,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Base-NixOS-5277C3?style=flat-square" alt="NixOS">
   <img src="https://img.shields.io/badge/Channels-Stable%20%7C%20Edge-30363d?style=flat-square" alt="Channels">
-  <img src="https://img.shields.io/badge/v4.2-In%20Development-d97706?style=flat-square" alt="v4.2 in development">
+  <img src="https://img.shields.io/github/v/release/AnimatedGTVR/Abora-OS?style=flat-square&amp;label=Latest%20release" alt="Latest release">
+  <a href="https://github.com/AnimatedGTVR/Abora-OS/releases"><img src="https://img.shields.io/github/downloads/AnimatedGTVR/Abora-OS/total?style=flat-square&amp;label=Total%20release%20downloads&amp;color=238636" alt="Total release asset downloads"></a>
 </p>
 
 ---
@@ -42,7 +43,7 @@ Built on NixOS, Abora combines declarative configuration, reproducible builds, a
 
 | Feature | Description |
 | --- | --- |
-| **Desktop Freedom** | COSMIC, GNOME, KDE Plasma, Hyprland, XFCE, and more |
+| **Desktop Freedom** | COSMIC, GNOME, KDE Plasma, Hyprland, XFCE, and more; CaliDE (planned preview) |
 | **NixOS Foundation** | Declarative configuration and reproducible builds |
 | **ANIX** | Tools for system management, updates, and recovery |
 | **Rollback** | Restore previous system generations |
@@ -78,13 +79,11 @@ The existing `abora` command remains supported.
 
 Learn more in [Abora Tools](docs/wiki/Abora-Tools.md).
 
-## What's next? v4.2 Solstice
+## Solstice and beyond
 
-**Currently in development — not yet released.**
+The v4.2 Solstice release introduced a unified ISO. Ongoing development focuses on improving Abora's foundations:
 
-Solstice focuses on improving Abora's foundations:
-
-- **Unified ISO** — One installer with desktop selection.
+- **Unified ISO** — One installer with desktop selection, available in v4.2.
 - **Installer overhaul** — Better partitioning, reliability, and configuration.
 - **ASA + ABT** — Safer system changes and transaction-based recovery.
 - **ANIX improvements** — More consistent system management.
@@ -101,6 +100,8 @@ Get the latest released version from the [official website](https://aboraos.org)
 | --- | --- |
 | **Stable** | Tested releases intended for normal use |
 | **Edge** | Experimental changes and development testing |
+
+The download counter above tracks GitHub release asset downloads across releases, including non-ISO assets. It does not measure unique users or completed installations.
 
 Read the [installation guide](docs/wiki/Installation.md) before installing.
 

@@ -3,9 +3,13 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    calide = {
+      url = "github:CaliDE-Foundation/DE?ref=codex/calide-abora-install-20261220";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { self, nixpkgs, ... }:
+  outputs = { self, nixpkgs, calide, ... }:
     let
       system = "x86_64-linux";
       version = builtins.replaceStrings [ "\n" ] [ "" ] (builtins.readFile ./VERSION);
@@ -22,6 +26,7 @@
         abora-hardware-test = final.callPackage ./nix/pkgs/hardware-test.nix {};
         abora-installer = final.callPackage ./nix/pkgs/abora-installer.nix {};
         abora-trailer = final.callPackage ./nix/pkgs/abora-trailer.nix {};
+        pairo = final.callPackage ./nix/pkgs/pairo.nix {};
       };
 
       pkgs = import nixpkgs {
@@ -39,7 +44,10 @@
 
       mkLive = liveEdition: nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit version liveEdition; };
+        specialArgs = {
+          inherit version liveEdition;
+          calidePackage = calide.packages.${system}.calide;
+        };
 
         modules = [
           (nixpkgs.outPath + "/nixos/modules/installer/cd-dvd/iso-image.nix")
@@ -65,7 +73,7 @@
       overlays.default = overlay;
 
       nixosModules = {
-        default = import ./nix/modules/abora-flake.nix { inherit self nixpkgs; };
+        default = import ./nix/modules/abora-flake.nix { inherit self nixpkgs calide; };
         installed-base = import ./nix/modules/installed-base.nix;
         anix = import ./nix/modules/anix.nix;
         branding = import ./nix/modules/branding.nix;
@@ -90,11 +98,18 @@
         abora-update = pkgs.abora-update;
         abora-plan-tool = pkgs.abora-plan-tool;
         abora-grab = pkgs.abora-grab;
+        pairo = pkgs.pairo;
 
         default = self.nixosConfigurations.abora-live.config.system.build.isoImage;
       };
 
       apps.${system} = {
+        pairo = {
+          type = "app";
+          program = "${self.packages.${system}.pairo}/bin/pairo";
+          meta.description = "Pairo local Linux diagnostics preview";
+        };
+
         anix = {
           type = "app";
           program = "${self.packages.${system}.anix}/bin/anix";

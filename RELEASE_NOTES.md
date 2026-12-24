@@ -1,3 +1,79 @@
+# Abora OS v4.2.5 Solstice
+
+A maintenance update to Solstice. It fixes `abora update` asking for a GitHub login, adds a second update
+source, adds Back to the installer, and brings two previews: the CaliDE (BETA) desktop and Pairo.
+
+Released: **December 23, 2026** · Tag: `v4.2.5` · Channel: `stable`
+
+## Fixed
+
+- **`abora update` no longer asks for a GitHub username and password** ([#60](https://github.com/AnimatedGTVR/Abora-OS/issues/60)).
+  The updater pointed at a repository address that no longer answers, and Git asked for credentials instead of
+  moving on to the next source. Updates now come from `github.com/AnimatedGTVR/Abora-OS`, and every Git call
+  the updater makes is non-interactive: a source that can't be reached is skipped, never prompted for.
+- **`abora update` no longer fails with "Could not resolve an Abora update ref".** On installed systems the
+  updater's own command had the same name as its release resolver and hid it, so the updater called itself and
+  stopped before downloading anything. The resolver is now `abora-update-core`, and the updater never mistakes
+  itself for it.
+- **A second update source.** If the main repository can't be reached, the updater falls back to
+  `github.com/XenoTechWorks/Abora-OS`. It checks that source once per update and skips it if it has no usable
+  repository, so it adds no delay while it's unused. `ABORA_REPO_GIT_URL` and `ABORA_REPO_GIT_URLS` still
+  override both.
+- **The installer has a Back button.** Every question in the installer, and the final review, can go back to
+  the previous question, instead of a wrong pick meaning a reboot.
+- **Install failures keep more evidence.** When the installed system fails to build, the install log now also
+  records the target disk's free space, inodes, mount options and recent kernel errors, which tell a full or
+  read-only disk apart from a build bug.
+
+## New: Pairo Testing Preview
+
+Pairo is a local diagnostics tool: it checks your system read-only and writes a private JSON report you can
+attach to a bug report. It is **not installed by default** and is a preview, not a finished remote support
+service: the website pairing service isn't live yet. To try it:
+
+```
+nix run github:AnimatedGTVR/Abora-OS/v4.2.5#pairo -- scan quick
+```
+
+## New: CaliDE (BETA)
+
+CaliDE, the desktop from the CaliDE Foundation, is in the installer's desktop list as **CaliDE (BETA)**. It is a
+preview: expect rough edges, and choose another desktop for a system you depend on. CaliDE is built while
+installing, so the install needs internet and takes longer than other desktops.
+
+Only systems that choose CaliDE download it. Every other install and update is unchanged. To switch an
+installed system to CaliDE later, set the desktop with `abora config`, then run `sudo abora update`.
+
+## Updating
+
+```
+sudo abora update
+```
+
+- **On 4.1, 4.1.1 or 4.2:** run these two lines once instead of plain `sudo abora update`. These updaters have two bugs that stop them:
+  it asks for a GitHub login, and it can't find its own release resolver ("Could not resolve an Abora update
+  ref"). They point it at the right repository and at the resolver already on your system. After that,
+  the new updater takes over and plain `sudo abora update` works again.
+
+  ```
+  r=$(ls -d /nix/store/*-abora-update-0.1.0/bin/abora-update | head -n 1); echo "$r"
+  sudo ABORA_REPO_GIT_URL=https://github.com/AnimatedGTVR/Abora-OS.git ABORA_UPDATE_RESOLVER_BIN="$r" abora update
+  ```
+
+  The first line should print a path ending in `-abora-update-0.1.0/bin/abora-update`. If it prints nothing,
+  don't run the second line: [open an issue](https://github.com/AnimatedGTVR/Abora-OS/issues) instead.
+
+- **On 4.0:** run `sudo abora update` twice. The first run installs the newer updater and the second uses it.
+
+No reinstall is needed. Release files: `abora-<stamp>-x86_64-v4.2.5.iso`, with `SHA256SUMS-v4.2.5.txt`. Check
+the ISO against it before writing the USB stick.
+
+## Not in this release
+
+A gaming kernel option and the nixpkgs refresh are still in development and are not part of 4.2.5.
+
+---
+
 # Abora OS v4.2 Solstice
 
 A safer, simpler Abora: one command instead of two, system changes that undo themselves when they fail, a

@@ -11,7 +11,8 @@ Usage:
   abora-installer flake judge --uefi <yes|no> --bios-boot <yes|no> < inspection
   abora-installer flake write --flake <flake> --host <config> --esp-uuid <uuid>
                               [--bios-disk <disk>] [--target <dir>]
-  abora-installer flake write-installed --branch <nixos-branch> [--target <dir>]
+  abora-installer flake write-installed --branch <nixos-branch> [--desktop <profile>]
+                                        [--target <dir>]
   abora-installer flake audit <file>...
 
 check  validate a flake reference; prints url=<url> and host=<config or empty>
@@ -22,7 +23,8 @@ write  write <target>/etc/nixos/{flake.nix,abora-machine.nix,README-abora.md}
        (expects <target>/etc/nixos/hardware-configuration.nix next to them)
 write-installed
        write <target>/etc/nixos/flake.nix for a plain Abora install following
-       <nixos-branch>, and <target>/etc/nixos/abora/nixos-release
+       <nixos-branch>, and <target>/etc/nixos/abora/nixos-release; the flake
+       has a calide input only with --desktop calide
 audit  print every line of the given files that points at a path on the
        installer (nixpkgs, /etc/abora, /mnt/etc/nixos); exit 1 if any";
 
@@ -77,7 +79,10 @@ pub fn run(raw: &[OsString]) -> Result<u8, String> {
         Some("write-installed") => {
             let branch = option(&args[1..], "--branch")?.ok_or("write-installed needs --branch")?;
             let target = option(&args[1..], "--target")?.unwrap_or_else(|| "/mnt".into());
-            let text = flake::installed_flake_nix(&branch)?;
+            // CaliDE (beta) comes from its own flake input, which only systems
+            // that chose it carry; every other desktop gets no CaliDE input.
+            let calide = option(&args[1..], "--desktop")?.as_deref() == Some("calide");
+            let text = flake::installed_flake_nix(&branch, calide)?;
             let dir = Path::new(&target).join("etc/nixos");
             fs::create_dir_all(dir.join("abora"))
                 .map_err(|e| format!("could not create {}: {e}", dir.display()))?;
@@ -125,6 +130,7 @@ fn option(args: &[String], name: &str) -> Result<Option<String>, String> {
             "--uefi",
             "--bios-boot",
             "--branch",
+            "--desktop",
         ]
         .contains(&arg.as_str())
         {

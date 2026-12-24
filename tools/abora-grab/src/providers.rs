@@ -226,8 +226,68 @@ pub fn search(
     }
 }
 
-/// The installed id matching `query`, if this provider has it. Flatpak looks only in the chosen scope
-/// (user or system): a user-only app isn't installed for `--system`, and removing must target its scope.
+/// Every app this provider has installed, as (id, display name). Flatpak looks only in the chosen
+/// scope (user or system): a user-only app isn't installed for `--system`.
+pub fn installed_all(
+    kind: Kind,
+    settings: &Settings,
+    runner: &mut dyn Runner,
+) -> Vec<(String, String)> {
+    match kind {
+        Kind::Nix => {
+            let mut cmd = vec!["nix"];
+            cmd.extend(NIX_FLAGS);
+            cmd.extend(["profile", "list", "--json"]);
+            let Ok(out) = runner.capture(&cmd) else {
+                return Vec::new();
+            };
+            let Ok(json) = serde_json::from_str::<serde_json::Value>(&out) else {
+                return Vec::new();
+            };
+            json.get("elements")
+                .and_then(|e| e.as_object())
+                .map(|e| e.keys().map(|k| (k.clone(), k.clone())).collect())
+                .unwrap_or_default()
+        }
+        Kind::Flatpak => runner
+            .capture(&[
+                "flatpak",
+                "list",
+                "--app",
+                scope_flag(settings),
+                "--columns=application,name",
+            ])
+            .map(|out| {
+                out.lines()
+                    .filter_map(|line| {
+                        let mut cols = line.split('\t');
+                        let id = cols.next()?.trim();
+                        let name = cols.next().unwrap_or("").trim();
+                        (!id.is_empty()).then(|| {
+                            (
+                                id.to_string(),
+                                if name.is_empty() { id } else { name }.to_string(),
+                            )
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        Kind::Snap => runner
+            .capture(&["snap", "list"])
+            .map(|out| {
+                out.lines()
+                    .skip(1)
+                    .filter_map(|l| l.split_whitespace().next())
+                    .map(|n| (n.to_string(), n.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
+}
+
+/// The installed id matching `query`, if this provider has it (in the chosen Flatpak scope, so
+/// removing targets the right one).
 pub fn installed(
     kind: Kind,
     query: &str,
@@ -235,44 +295,10 @@ pub fn installed(
     runner: &mut dyn Runner,
 ) -> Option<String> {
     let q = normalize(query);
-    match kind {
-        Kind::Nix => {
-            let mut cmd = vec!["nix"];
-            cmd.extend(NIX_FLAGS);
-            cmd.extend(["profile", "list", "--json"]);
-            let out = runner.capture(&cmd).ok()?;
-            let json: serde_json::Value = serde_json::from_str(&out).ok()?;
-            json.get("elements")?
-                .as_object()?
-                .keys()
-                .find(|name| normalize(name) == q)
-                .cloned()
-        }
-        Kind::Flatpak => {
-            let out = runner
-                .capture(&[
-                    "flatpak",
-                    "list",
-                    "--app",
-                    scope_flag(settings),
-                    "--columns=application,name",
-                ])
-                .ok()?;
-            out.lines().find_map(|line| {
-                let mut cols = line.split('\t');
-                let (id, name) = (cols.next()?.trim(), cols.next().unwrap_or("").trim());
-                (normalize(id) == q || normalize(name) == q).then(|| id.to_string())
-            })
-        }
-        Kind::Snap => {
-            let out = runner.capture(&["snap", "list"]).ok()?;
-            out.lines()
-                .skip(1)
-                .filter_map(|l| l.split_whitespace().next())
-                .find(|name| normalize(name) == q)
-                .map(str::to_string)
-        }
-    }
+    installed_all(kind, settings, runner)
+        .into_iter()
+        .find(|(id, name)| normalize(id) == q || normalize(name) == q)
+        .map(|(id, _)| id)
 }
 
 pub fn parse_nix_search(json: &str) -> Vec<Candidate> {

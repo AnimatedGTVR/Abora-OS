@@ -27,8 +27,8 @@ def installed_version() -> str:
         return ""
 
 
-version = os.environ.get("ABORA_VERSION") or installed_version() or "4.2"
-release_name = os.environ.get("ABORA_RELEASE_NAME") or "Abora OS v4.2 Solstice"
+version = os.environ.get("ABORA_VERSION") or installed_version() or "4.2.5"
+release_name = os.environ.get("ABORA_RELEASE_NAME") or "Abora OS v4.2.5 Solstice"
 state_home = Path(os.environ.get("XDG_STATE_HOME") or f"{os.environ.get('HOME') or '/tmp'}/.local/state")
 
 SECTIONS = (
