@@ -164,7 +164,16 @@ resolve_resolver_bin() {
         return 0
     fi
 
-    if candidate="$(command -v abora-update 2>/dev/null)"; then
+    if candidate="$(command -v abora-update-core 2>/dev/null)"; then
+        printf '%s\n' "$candidate"
+        return 0
+    fi
+
+    # Before 4.2.5 the Vanta core was also called abora-update, the same name
+    # as this updater's own command, and the updater's command won. Never
+    # use this updater as its own resolver: it would reject resolve-ref.
+    if candidate="$(command -v abora-update 2>/dev/null)" \
+        && ! grep -qs 'ABORA_UPDATE_COMMAND' "$candidate"; then
         printf '%s\n' "$candidate"
         return 0
     fi
@@ -174,7 +183,7 @@ resolve_resolver_bin() {
         return 0
     fi
 
-    printf '%s\n' abora-update
+    printf '%s\n' abora-update-core
 }
 
 resolver_bin="$(resolve_resolver_bin)"

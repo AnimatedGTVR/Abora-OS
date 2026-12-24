@@ -782,4 +782,25 @@ else
   fail "runtime: updater hard-stops on critically low free space instead of just warning"
 fi
 
+# Regression: on installed systems the shell updater's own `abora-update`
+# command shadowed the Vanta core of the same name, so the updater called
+# itself as the resolver and every update failed with "Could not resolve an
+# Abora update ref". The lookup must prefer abora-update-core and never pick
+# the shell updater.
+tmp_resolver_path="$(mktemp -d)"
+tmp_resolver_fn="$(mktemp)"
+sed -n '/^resolve_resolver_bin()/,/^}/p' scripts/abora-update.sh > "$tmp_resolver_fn"
+printf '#!/bin/sh\nexec env ABORA_UPDATE_COMMAND=abora-update bash /etc/abora/update.sh "$@"\n' > "$tmp_resolver_path/abora-update"
+printf '#!/bin/sh\necho core\n' > "$tmp_resolver_path/abora-update-core"
+chmod +x "$tmp_resolver_path/abora-update" "$tmp_resolver_path/abora-update-core"
+_rb_both="$(env -u ABORA_UPDATE_RESOLVER_BIN PATH="$tmp_resolver_path:/usr/bin:/bin" bash -c "source '$tmp_resolver_fn'; resolve_resolver_bin")"
+rm "$tmp_resolver_path/abora-update-core"
+_rb_wrapper_only="$(env -u ABORA_UPDATE_RESOLVER_BIN PATH="$tmp_resolver_path:/usr/bin:/bin" bash -c "source '$tmp_resolver_fn'; resolve_resolver_bin")"
+if [[ "$_rb_both" == "$tmp_resolver_path/abora-update-core" && "$_rb_wrapper_only" != "$tmp_resolver_path/abora-update" ]]; then
+  pass "runtime: updater finds the Vanta core, never itself, as its resolver"
+else
+  fail "runtime: updater finds the Vanta core, never itself, as its resolver (both=$_rb_both wrapper-only=$_rb_wrapper_only)"
+fi
+rm -rf "$tmp_resolver_path" "$tmp_resolver_fn"
+
 testlib_finish
