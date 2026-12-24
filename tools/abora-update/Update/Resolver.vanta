@@ -20,10 +20,14 @@ func MatchesAt(let tag::string, let pattern::string, let offset::int)::bool {
     if offset + length > String.Length(tag) {
         return false;
     }
+    # Vanta ranges changed from end-exclusive to end-inclusive; the guard keeps
+    # this loop the same on both, so a Vanta bump can't step past the end.
     for index in 0..length {
-        let expected = String.Substring(pattern, index, 1);
-        if expected != "." && expected != String.Substring(tag, offset + index, 1) {
-            return false;
+        if index < length {
+            let expected = String.Substring(pattern, index, 1);
+            if expected != "." && expected != String.Substring(tag, offset + index, 1) {
+                return false;
+            }
         }
     }
     return true;
@@ -34,9 +38,13 @@ func MatchesAt(let tag::string, let pattern::string, let offset::int)::bool {
 pub func ValidVersionPattern(let version::string)::bool {
     let allowed = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ._-";
     let length = String.Length(version);
+    # Vanta ranges changed from end-exclusive to end-inclusive; the guard keeps
+    # this loop the same on both, so a Vanta bump can't step past the end.
     for index in 0..length {
-        if !String.Contains(allowed, String.Substring(version, index, 1)) {
-            return false;
+        if index < length {
+            if !String.Contains(allowed, String.Substring(version, index, 1)) {
+                return false;
+            }
         }
     }
     return true;

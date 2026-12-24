@@ -6,6 +6,7 @@ Environment overrides (empty counts as unset):
   ABORA_ISO_DIR      default $ABORA_OUT_DIR/iso
   ABORA_NIX_OUT_DIR  where Nix result links go (default $ABORA_OUT_DIR/nix)
   ABORA_VERSION_ID   Abora version instead of VERSION
+  ABORA_CALIDE_FLAKE Override the calide flake input (for example path:/path/to/DE)
   NIX_CONFIG         default enables nix-command and flakes
 
 The ISO is named abora-<YYYY.MM.DD>-x86_64-<tag>.iso. Desktop selection belongs
@@ -44,7 +45,26 @@ def locate_iso(build_link: Path) -> Path | None:
     return None
 
 
-def build_iso(repo: Path, iso_dir: Path, nix_out_dir: Path, build_date: str, version_tag: str) -> None:
+def restore_sudo_output_ownership(*paths: Path) -> None:
+    """Let the invoking desktop user use build outputs created by sudo."""
+    if os.geteuid() != 0:
+        return
+    try:
+        uid, gid = int(os.environ["SUDO_UID"]), int(os.environ["SUDO_GID"])
+    except (KeyError, ValueError):
+        return
+
+    for path in paths:
+        try:
+            os.chown(path, uid, gid, follow_symlinks=False)
+            if path.is_dir() and not path.is_symlink():
+                for child in path.iterdir():
+                    os.chown(child, uid, gid, follow_symlinks=False)
+        except OSError as exc:
+            print(f"Warning: could not return ownership of {path} to the invoking user: {exc}", file=sys.stderr)
+
+
+def build_iso(repo: Path, out_dir: Path, iso_dir: Path, nix_out_dir: Path, build_date: str, version_tag: str) -> None:
     package = "iso"
     nix_target = f"{repo}#packages.x86_64-linux.{package}"
     build_link = nix_out_dir / f"{package}-result"
@@ -53,17 +73,21 @@ def build_iso(repo: Path, iso_dir: Path, nix_out_dir: Path, build_date: str, ver
     if build_link.is_symlink() or build_link.is_file():
         build_link.unlink()
 
-    status = subprocess.run(
-        [
-            "nix", "build", nix_target,
-            "--print-build-logs",
-            "--show-trace",
-            "--out-link", str(build_link),
-            "--option", "substituters", "https://cache.nixos.org",
-            "--option", "max-jobs", "auto",
-            "--cores", "0",
-        ]
-    ).returncode
+    nix_args = [
+        "nix", "build", nix_target,
+        "--print-build-logs",
+        "--show-trace",
+        "--out-link", str(build_link),
+        "--option", "substituters", "https://cache.nixos.org",
+        "--option", "max-jobs", "auto",
+        "--cores", "0",
+    ]
+    calide_flake = env("ABORA_CALIDE_FLAKE")
+    if calide_flake:
+        print(f"Using CaliDE flake override: {calide_flake}", flush=True)
+        nix_args += ["--override-input", "calide", calide_flake]
+
+    status = subprocess.run(nix_args).returncode
     if status != 0:
         raise SystemExit(status)
 
@@ -81,6 +105,7 @@ def build_iso(repo: Path, iso_dir: Path, nix_out_dir: Path, build_date: str, ver
             old.unlink()
     target = iso_dir / f"abora-{build_date}-x86_64-{version_tag}.iso"
     shutil.copyfile(iso_source, target)
+    restore_sudo_output_ownership(iso_dir, nix_out_dir, out_dir, target)
     print(f"ISO output: {target}", flush=True)
 
 
@@ -100,7 +125,7 @@ def main() -> int:
     os.environ["NIX_CONFIG"] = env("NIX_CONFIG") or "experimental-features = nix-command flakes"
 
     try:
-        build_iso(repo, iso_dir, nix_out_dir, build_date, version_tag)
+        build_iso(repo, out_dir, iso_dir, nix_out_dir, build_date, version_tag)
     except BuildError as exc:
         print(exc, file=sys.stderr)
         return 1

@@ -73,6 +73,7 @@ herbstluftwm
 cosmic
 mangowm
 lumina
+calide
 EOF
 }
 
@@ -221,6 +222,10 @@ abora_sync_desktop_label() {
             desktop_label="Lumina"
             desktop_variant_id="lumina"
             ;;
+        calide)
+            desktop_label="CaliDE (BETA)"
+            desktop_variant_id="calide"
+            ;;
         *)
             desktop_label="GNOME"
             desktop_variant_id="gnome"
@@ -283,6 +288,8 @@ abora_detect_desktop_profile() {
         printf 'icewm\n'
     elif grep -q 'pkgs\.lumina\.lumina' "$file"; then
         printf 'lumina\n'
+    elif grep -q 'desktopManager\.cali\.enable = true;' "$file" || grep -q 'abora\.desktop = "calide";' "$file"; then
+        printf 'calide\n'
     elif grep -q 'windowManager\.herbstluftwm\.enable = true;' "$file"; then
         printf 'herbstluftwm\n'
     elif grep -q "defaultSession = \"mango\";" "$file"; then
@@ -751,6 +758,12 @@ EOF
     autoLogin.user = "${username_value}";
   };
   services.xserver.displayManager.lightdm.enable = true;
+EOF
+            ;;
+        calide)
+            cat <<EOF
+  # CaliDE package is supplied by the system's CaliDE flake input.
+  abora.desktop = "calide";
 EOF
             ;;
         herbstluftwm)

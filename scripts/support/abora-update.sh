@@ -110,14 +110,33 @@ fi
 
 config_dir="${ABORA_SYSTEM_CONFIG:-/etc/nixos}"
 command_name="${ABORA_UPDATE_COMMAND:-$(basename "$0")}"
-# Every URL here must be one the project owns: list_release_tags() below tries
-# them in order and installs from whichever answers first, so an unowned name
-# is an update channel anyone could register. (Until 4.2 the fallback was an
-# organization name that was never registered.) The repo lives
-# in the Abora-OS organization; AnimatedGTVR/Abora-OS is where it came from,
-# and GitHub redirects it there.
-repo_git_url="${ABORA_REPO_GIT_URL:-https://github.com/Abora-OS/Abora-OS.git}"
-repo_git_fallbacks="${ABORA_REPO_GIT_URLS:-$repo_git_url https://github.com/AnimatedGTVR/Abora-OS.git}"
+# Only use project-owned remotes by default: list_release_tags() and the clone
+# below install from whichever URL answers first, so an unowned name would be
+# an update channel anyone could register. GitHub currently publishes Abora at
+# AnimatedGTVR/Abora-OS; the former Abora-OS organization URL is not
+# accessible. XenoTechWorks (owned by the Abora maintainer) is the fallback in
+# case the repository moves there. Explicit mirror overrides remain supported.
+repo_git_url="${ABORA_REPO_GIT_URL:-https://github.com/AnimatedGTVR/Abora-OS.git}"
+repo_git_default_urls=(
+    https://github.com/AnimatedGTVR/Abora-OS.git
+    https://github.com/XenoTechWorks/Abora-OS.git
+)
+# Defaults that may not exist yet: checked once (prune_unusable_repo_sources)
+# and skipped when they do not answer, instead of being retried for every
+# tag lookup, ref check and clone. Explicit ABORA_REPO_GIT_URL(S) are never pruned.
+repo_git_optional_urls="https://github.com/XenoTechWorks/Abora-OS.git"
+repo_git_fallbacks="${ABORA_REPO_GIT_URLS:-$repo_git_url}"
+# Keep the default public sources after a custom primary, without probing
+# the same URL twice.
+if [[ -z "${ABORA_REPO_GIT_URLS:-}" ]]; then
+    for default_url in "${repo_git_default_urls[@]}"; do
+        [[ "$default_url" == "$repo_git_url" ]] || repo_git_fallbacks+=" $default_url"
+    done
+    unset default_url
+fi
+# Public update downloads never need a user's GitHub account. Do not let
+# terminal/GUI prompts or configured credential helpers block fallback.
+repo_git_command=(env GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false SSH_ASKPASS=false GIT_SSH_COMMAND='ssh -o BatchMode=yes' git -c credential.helper=)
 repo_ref="${ABORA_REPO_REF:-edge}"
 upstream_dir="${ABORA_UPSTREAM_DIR:-$config_dir/.abora-upstream}"
 flake_config_name="${ABORA_FLAKE_CONFIG_NAME:-abora}"
@@ -145,7 +164,16 @@ resolve_resolver_bin() {
         return 0
     fi
 
-    if candidate="$(command -v abora-update 2>/dev/null)"; then
+    if candidate="$(command -v abora-update-core 2>/dev/null)"; then
+        printf '%s\n' "$candidate"
+        return 0
+    fi
+
+    # Before 4.2.5 the Vanta core was also called abora-update, the same name
+    # as this updater's own command, and the updater's command won. Never
+    # use this updater as its own resolver: it would reject resolve-ref.
+    if candidate="$(command -v abora-update 2>/dev/null)" \
+        && ! grep -qs 'ABORA_UPDATE_COMMAND' "$candidate"; then
         printf '%s\n' "$candidate"
         return 0
     fi
@@ -155,7 +183,7 @@ resolve_resolver_bin() {
         return 0
     fi
 
-    printf '%s\n' abora-update
+    printf '%s\n' abora-update-core
 }
 
 resolver_bin="$(resolve_resolver_bin)"
@@ -299,6 +327,31 @@ version_lt() {
     [[ "$first" == "$a" ]]
 }
 
+# Drops optional default sources (repo_git_optional_urls) that have no usable
+# repository, so a fallback that does not exist yet costs one quick probe
+# instead of a failed request per lookup. Runs once per updater process, and
+# only when the user did not choose the sources (ABORA_REPO_GIT_URLS) or the
+# primary themselves.
+prune_unusable_repo_sources() {
+    [[ "${repo_git_sources_checked:-0}" == 1 ]] && return 0
+    repo_git_sources_checked=1
+    [[ -z "${ABORA_REPO_GIT_URLS:-}" ]] || return 0
+    local url kept="" probe=()
+    for url in $repo_git_fallbacks; do
+        if [[ " $repo_git_optional_urls " == *" $url "* && "$url" != "$repo_git_url" ]]; then
+            probe=("${repo_git_command[@]}" ls-remote --exit-code "$url" HEAD)
+            if command -v timeout >/dev/null 2>&1; then
+                probe=(timeout "${git_fetch_timeout:-30}" "${probe[@]}")
+            fi
+            if ! "${probe[@]}" >/dev/null 2>&1; then
+                continue
+            fi
+        fi
+        kept+="${kept:+ }$url"
+    done
+    repo_git_fallbacks="$kept"
+}
+
 # Tries every URL in repo_git_fallbacks in order, returning the first one
 # that answers — ABORA_RELEASE_TAGS lets tests inject a fixed tag list
 # without any network access at all. An explicitly empty ABORA_RELEASE_TAGS
@@ -311,7 +364,7 @@ list_release_tags() {
     fi
     local url
     for url in $repo_git_fallbacks; do
-        if git ls-remote --tags "$url" 'refs/tags/*' 2>/dev/null \
+        if "${repo_git_command[@]}" ls-remote --tags "$url" 'refs/tags/*' 2>/dev/null \
             | grep -v '\^{}' \
             | awk '{print $2}' \
             | sed 's|refs/tags/||'; then
@@ -331,10 +384,10 @@ remote_ref_exists() {
         return 1
     fi
     for url in $repo_git_fallbacks; do
-        if git ls-remote --exit-code --heads "$url" "$ref" >/dev/null 2>&1; then
+        if "${repo_git_command[@]}" ls-remote --exit-code --heads "$url" "$ref" >/dev/null 2>&1; then
             return 0
         fi
-        if git ls-remote --exit-code --tags "$url" "$ref" >/dev/null 2>&1; then
+        if "${repo_git_command[@]}" ls-remote --exit-code --tags "$url" "$ref" >/dev/null 2>&1; then
             return 0
         fi
     done
@@ -380,6 +433,7 @@ resolve_update_ref() {
     else
         case "$channel" in
             demo|dev|stable|"")
+                [[ "${ABORA_RELEASE_TAGS+x}" == x ]] || prune_unusable_repo_sources
                 tags="$(list_release_tags || true)"
                 if [[ -z "$tags" ]]; then
                     remote_ref_exists edge && edge_exists_flag=(--edge-exists)
@@ -1348,13 +1402,14 @@ prepare_verified_upstream() {
 
     mkdir -p "$parent"
     rm -rf "$tmp_checkout"
+    prune_unusable_repo_sources
 
     abora_info "Fetching Abora files (${selected_ref}) into a temporary checkout."
     while IFS= read -r ref; do
         [[ -n "$ref" ]] || continue
         for url in $repo_git_fallbacks; do
             rm -rf "$tmp_checkout"
-            local clone_cmd=(git clone --progress --depth=1 --branch "$ref" "$url" "$tmp_checkout")
+            local clone_cmd=("${repo_git_command[@]}" clone --progress --depth=1 --branch "$ref" "$url" "$tmp_checkout")
             if command -v timeout >/dev/null 2>&1; then
                 if timeout "$git_fetch_timeout" "${clone_cmd[@]}"; then
                     cloned_url="$url"
@@ -1376,7 +1431,7 @@ prepare_verified_upstream() {
             abora_error "Tried branch fallbacks: $(ref_fallback_candidates "$selected_ref" | paste -sd ' ' -)"
             abora_error "If your mirror uses a different branch, run: sudo ABORA_REPO_REF=<branch> abora update"
         fi
-        abora_error "Check your internet connection, then run: sudo abora update"
+        abora_error "Check your internet connection and that the configured Abora source is publicly accessible, then run: sudo abora update"
         return 1
     fi
     if [[ "$cloned_ref" != "$selected_ref" ]]; then
@@ -1699,6 +1754,13 @@ validate_flake_syntax() {
     fi
 }
 
+# True when this system chose CaliDE (beta): its abora-local.nix selects the
+# calide desktop, or its flake.nix already has the calide input.
+system_uses_calide() {
+    grep -Eq 'abora\.desktop[[:space:]]*=[[:space:]]*"calide"' "$config_dir/abora-local.nix" 2>/dev/null \
+        || grep -q 'inputs\.calide\.url' "$config_dir/flake.nix" 2>/dev/null
+}
+
 # Regenerates flake.nix from scratch into a temp file, validates it, backs
 # up whatever was there before, and only then does the atomic `mv` — an
 # update must never leave the real flake.nix half-written or syntactically
@@ -1719,6 +1781,18 @@ write_installed_flake() {
     flake_tmp="$(mktemp "${flake_file}.tmp.XXXXXX")"
     update_tmp_files+=("$flake_tmp")
 
+    # CaliDE (beta) comes from its own flake input. Only systems that use it
+    # carry that input, so no other system fetches CaliDE or fails with it.
+    local calide_inputs="" calide_arg="" calide_special=""
+    if system_uses_calide; then
+        calide_inputs='  inputs.calide.url = "github:CaliDE-Foundation/DE?ref=codex/calide-abora-install-20261220";
+  inputs.calide.inputs.nixpkgs.follows = "nixpkgs";
+'
+        calide_arg="calide, "
+        calide_special='        specialArgs.calidePackage = calide.packages.x86_64-linux.calide;
+'
+    fi
+
     cat > "$flake_tmp" <<EOF
 {
   description = "Abora installed system";
@@ -1726,11 +1800,11 @@ write_installed_flake() {
   # v4 alpha. Avoid path:/etc/... here: on NixOS that path resolves through
   # /etc/static, which pure flake evaluation rejects as an absolute path.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/${nixos_branch}";
-  outputs = { nixpkgs, ... }: {
+${calide_inputs}  outputs = { nixpkgs, ${calide_arg}... }: {
     nixosConfigurations = {
       "${flake_config_name}" = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
-        modules = [
+${calide_special}        modules = [
           ./configuration.nix
         ];
       };
