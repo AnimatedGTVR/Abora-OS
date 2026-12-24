@@ -5082,10 +5082,13 @@ main() {
     if [[ "${batch_mode:-0}" -eq 1 ]]; then
         [[ -n "$batch_params_file" && -f "$batch_params_file" ]] \
             || { printf 'ERROR: batch params file not found: %s\n' "$batch_params_file" >&2; exit 1; }
+        # Live-system defaults first, then the params file, so the file wins:
+        # detecting after it reset the chosen timezone and keyboard to the
+        # live ISO's (UTC, us).
+        detect_defaults 2>/dev/null || true
         # shellcheck source=/dev/null
         source "$batch_params_file"
         trap 'cleanup_target 2>/dev/null || true' EXIT
-        detect_defaults 2>/dev/null || true
         : > "$install_log"
         printf '[batch] Starting Abora OS installation\n'
         printf '[batch] disk=%s hostname=%s desktop=%s\n' \

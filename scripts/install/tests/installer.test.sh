@@ -366,4 +366,15 @@ else
 fi
 rm -f "$tmp_lock"
 
+# Batch mode: the params file must be read after detect_defaults, or the
+# live ISO's timezone/keyboard overwrite the ones the file chose.
+_batch_block="$(sed -n '/^main() {$/,/^        run_install$/p' scripts/abora-installer.sh)"
+_detect_line="$(grep -n 'detect_defaults' <<< "$_batch_block" | head -n 1 | cut -d: -f1)"
+_source_line="$(grep -n 'source "\$batch_params_file"' <<< "$_batch_block" | head -n 1 | cut -d: -f1)"
+if [[ -n "$_detect_line" && -n "$_source_line" && "$_detect_line" -lt "$_source_line" ]]; then
+  pass "installer: batch params override live-system defaults (timezone, keyboard)"
+else
+  fail "installer: batch params override live-system defaults (detect=$_detect_line source=$_source_line)"
+fi
+
 testlib_finish
