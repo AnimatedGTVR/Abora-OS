@@ -112,6 +112,8 @@ detect_legacy_desktop() {
         printf 'plasma\n'
     elif grep -q 'services\.desktopManager\.cosmic\.enable[[:space:]]*=[[:space:]]*true' "$local_module"; then
         printf 'cosmic\n'
+    elif grep -q 'abora\.desktop[[:space:]]*=[[:space:]]*"calide"' "$local_module"; then
+        printf 'calide\n'
     elif grep -q 'programs\.hyprland\.enable[[:space:]]*=[[:space:]]*true' "$local_module"; then
         printf 'hyprland\n'
     else
@@ -439,7 +441,7 @@ show_config() {
 valid_desktops=(
     none gnome plasma hyprland sway xfce cinnamon mate budgie lxqt pantheon
     i3 awesome openbox niri river qtile bspwm fluxbox
-    icewm herbstluftwm cosmic mangowm lumina
+    icewm herbstluftwm cosmic mangowm lumina calide
 )
 
 wallpaper_candidates() {

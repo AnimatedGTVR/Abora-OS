@@ -353,20 +353,20 @@ in
     vendorName = "Abora OS";
     # nixpkgs puts its own codename into /etc/lsb-release unless told otherwise.
     extraLSBReleaseArgs = {
-      DISTRIB_RELEASE = "4.2";
-      LSB_VERSION = "4.2 (Solstice)";
+      DISTRIB_RELEASE = "4.2.5";
+      LSB_VERSION = "4.2.5 (Solstice)";
       DISTRIB_CODENAME = "solstice";
-      DISTRIB_DESCRIPTION = "Abora OS v4.2 Solstice";
+      DISTRIB_DESCRIPTION = "Abora OS v4.2.5 Solstice";
     };
     variant_id = "live";
     variantName = "Abora OS ${selectedEdition.label} Live";
     label = version;
     extraOSReleaseArgs = {
       LOGO = "abora";
-      VERSION = "v4.2 Solstice";
-      VERSION_ID = "4.2";
+      VERSION = "v4.2.5 Solstice";
+      VERSION_ID = "4.2.5";
       VERSION_CODENAME = "solstice";
-      PRETTY_NAME = "Abora OS v4.2 Solstice";
+      PRETTY_NAME = "Abora OS v4.2.5 Solstice";
       HOME_URL = "https://www.aboraos.org/";
       SUPPORT_URL = "https://github.com/Abora-OS/Abora-OS/issues";
       BUG_REPORT_URL = "https://github.com/Abora-OS/Abora-OS/issues";
@@ -673,10 +673,10 @@ in
       "xdg/fastfetch/config.jsonc".source = ../../assets/fastfetch-config.jsonc;
       "xdg/fastfetch/abora-logo.txt".source = ../../assets/fastfetch-logo.txt;
       "issue".text = ''
-        Abora OS v4.2 Solstice
+        Abora OS v4.2.5 Solstice
       '';
       "issue.net".text = ''
-        Abora OS v4.2 Solstice
+        Abora OS v4.2.5 Solstice
       '';
       "profile.d/abora-live.sh".text = ''
         # Only greet on real TTY sessions (not COSMIC/graphical login shells)

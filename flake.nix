@@ -3,9 +3,13 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    calide = {
+      url = "github:CaliDE-Foundation/DE?ref=codex/calide-abora-install-20261220";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { self, nixpkgs, ... }:
+  outputs = { self, nixpkgs, calide, ... }:
     let
       system = "x86_64-linux";
       version = builtins.replaceStrings [ "\n" ] [ "" ] (builtins.readFile ./VERSION);
@@ -40,7 +44,10 @@
 
       mkLive = liveEdition: nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit version liveEdition; };
+        specialArgs = {
+          inherit version liveEdition;
+          calidePackage = calide.packages.${system}.calide;
+        };
 
         modules = [
           (nixpkgs.outPath + "/nixos/modules/installer/cd-dvd/iso-image.nix")
@@ -66,7 +73,7 @@
       overlays.default = overlay;
 
       nixosModules = {
-        default = import ./nix/modules/abora-flake.nix { inherit self nixpkgs; };
+        default = import ./nix/modules/abora-flake.nix { inherit self nixpkgs calide; };
         installed-base = import ./nix/modules/installed-base.nix;
         anix = import ./nix/modules/anix.nix;
         branding = import ./nix/modules/branding.nix;

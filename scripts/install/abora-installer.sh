@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Abora OS Installer - Abora OS v4.2 Solstice
+# Abora OS Installer - Abora OS v4.2.5 Solstice
 # Compact Omarchy-inspired TUI: large wordmark, boxed choices, simple prompts.
 
 set -uo pipefail
@@ -51,8 +51,8 @@ user_password_hash=""
 root_password_hash=""
 root_password_mode="same"
 version="${ABORA_VERSION:-}"
-release_name="${ABORA_RELEASE_NAME:-Abora OS v4.2 Solstice}"
-release_short="${ABORA_RELEASE_SHORT:-v4.2 Solstice}"
+release_name="${ABORA_RELEASE_NAME:-Abora OS v4.2.5 Solstice}"
+release_short="${ABORA_RELEASE_SHORT:-v4.2.5 Solstice}"
 reconfig_mode="${ABORA_RECONFIG:-0}"
 batch_mode=0
 batch_params_file=""
@@ -240,8 +240,48 @@ tab_header() {
 
 # Menu — arrow-key selection via gum when available, numbered fallback.
 # Each item: "Label|short description". Sets MENU_RESULT (0-indexed).
+#
+# Back navigation: a step calls offer_back right before menu to add a "Back"
+# entry. Choosing it sets MENU_BACK=1 (MENU_RESULT is then meaningless); the
+# step should call step_back and return. Only the release install flow's step
+# runner (run_release_steps) turns this on, so other menus never show Back.
 MENU_RESULT=0
+MENU_BACK=0
+MENU_OFFER_BACK=0
+BACK_NAV=0
+STEP_RESULT=""
+STEP_OFFERED=0
+
+offer_back() {
+    if [[ "$BACK_NAV" == 1 ]]; then MENU_OFFER_BACK=1; fi
+}
+
+# Marks the current step as asking to go back. Returns 0 if Back was chosen,
+# so a step can write: menu ...; step_back && return 0
+step_back() {
+    [[ "$MENU_BACK" == 1 ]] || return 1
+    STEP_RESULT="back"
+    return 0
+}
+
 menu() {
+    local title="$1"; shift
+    local offer="$MENU_OFFER_BACK"
+    local -a items=("$@")
+    MENU_OFFER_BACK=0
+    MENU_BACK=0
+    if [[ "$offer" == 1 ]]; then
+        STEP_OFFERED=1
+        items+=("Back|Return to the previous step")
+    fi
+    _menu_pick "$title" "${items[@]}"
+    if [[ "$offer" == 1 && "$MENU_RESULT" -eq $(( ${#items[@]} - 1 )) ]]; then
+        MENU_BACK=1
+    fi
+    return 0
+}
+
+_menu_pick() {
     local title="$1"; shift
     local -a items=("$@")
     local count=${#items[@]}
@@ -278,7 +318,7 @@ menu() {
                 local old_gum="$GUM_BIN"
                 GUM_BIN=""
                 warn "Interactive picker failed; using numbered fallback menu."
-                menu "$title" "${items[@]}"
+                _menu_pick "$title" "${items[@]}"
                 GUM_BIN="$old_gum"
                 return 0
             }
@@ -290,7 +330,7 @@ menu() {
         local old_gum="$GUM_BIN"
         GUM_BIN=""
         warn "Interactive picker returned an unknown choice; using numbered fallback menu."
-        menu "$title" "${items[@]}"
+        _menu_pick "$title" "${items[@]}"
         GUM_BIN="$old_gum"
         return 0
     fi
@@ -409,7 +449,9 @@ install_failure_hint() {
         echo "A package copied from the install media or the cache didn't match its checksum. That points at the USB stick or the computer's memory: check the ISO against SHA256SUMS, write it to a USB stick again (or use another one), and run a memory test if it repeats."
     elif grep -qaiE 'hash mismatch in fixed-output derivation|hash mismatch|got:.*sha256|specified:.*sha256' <<<"$tail_text"; then
         echo "A source download didn't match the hash Abora pins for it: the file changed upstream, or something on the network (a proxy or captive portal) altered it. Try again on another network, and report it with this log if it repeats; the log has the path and both hashes."
-    elif grep -qaiE 'input/output error|read-only file system|i/o error|ata[0-9]+.*error|medium error' <<<"$tail_text"; then
+    elif grep -aiEv 'dev (fd|sr)[0-9]' <<<"$tail_text" | grep -qaiE 'input/output error|read-only file system|i/o error|ata[0-9]+.*error|medium error'; then
+        # Floppy and optical drives are never the target: VMs log I/O errors
+        # for an empty floppy drive (fd0) on every boot.
         echo "The disk reported errors while writing. Check the disk and cables, or try another disk."
     elif grep -qaiE 'max-silent-time|build timed out|timed out after' <<<"$tail_text"; then
         echo "A build produced no output for a very long time and was stopped. This usually means a slow network or too little memory. Try again."
@@ -548,6 +590,26 @@ append_failed_build_logs() {
     done < <(grep -aoE "builder for '[^']+\.drv' failed" "$log" 2>/dev/null | grep -oE "/nix/store/[^']+\.drv" | awk '!seen[$0]++' | tail -n 2)
 }
 
+# Preserve storage state before cleanup when the installed-system build fails.
+# A read-only remount can be caused by the target disk, a full host-backed VM
+# image, or filesystem errors; these details disappear with the live session.
+append_target_storage_diagnostics() {
+    local log="$1"
+    {
+        printf '\n===== target storage diagnostics =====\n'
+        printf '\n--- df -hT /mnt ---\n'
+        df -hT /mnt 2>&1 || true
+        printf '\n--- df -i /mnt ---\n'
+        df -i /mnt 2>&1 || true
+        printf '\n--- findmnt /mnt ---\n'
+        findmnt -T /mnt -o TARGET,SOURCE,FSTYPE,OPTIONS 2>&1 || true
+        printf '\n--- lsblk -f ---\n'
+        lsblk -f 2>&1 || true
+        printf '\n--- recent kernel warnings/errors ---\n'
+        dmesg --ctime --level=warn,err 2>&1 | tail -n 100 || dmesg 2>&1 | tail -n 100 || true
+    } >>"$log" 2>&1
+}
+
 # A failed install's log is in /tmp on the live system, which is gone after a
 # reboot. If the target's root is still mounted, keep a copy there too, where
 # it's readable after booting the live USB again or from another OS.
@@ -565,6 +627,9 @@ die() {
     err "$*"
     printf 'INSTALL ERROR: %s\n' "$*" >>"$install_log" 2>/dev/null || true
     append_failed_build_logs "$install_log" 2>/dev/null || true
+    if [[ "$*" == *"system build failed"* || "$*" == *"nixos-install failed"* ]]; then
+        append_target_storage_diagnostics "$install_log" 2>/dev/null || true
+    fi
     local facts
     facts="$(install_failure_facts "$install_log" 2>/dev/null || true)"
     [[ -n "$facts" ]] && printf 'WHAT FAILED:\n%s\n' "$facts" >>"$install_log" 2>/dev/null
@@ -2133,10 +2198,12 @@ step_gpu() {
 
     case "$detected" in
         nouveau)
+            offer_back
             menu "NVIDIA GPU detected" \
                 "Use open-source (nouveau)|Recommended — no license to accept, works out of the box" \
                 "Use proprietary (nvidia)|Best performance/features on most NVIDIA cards" \
                 "Use open kernel modules (nvidia-open)|NVIDIA's open-source modules — Turing (2018+) or newer only"
+            step_back && return 0
             case "$MENU_RESULT" in
                 0) gpu_value="nouveau" ;;
                 1) gpu_value="nvidia" ;;
@@ -2153,6 +2220,7 @@ step_gpu() {
             ;;
         *)
             warn "No GPU vendor was detected automatically."
+            offer_back
             menu "GPU driver" \
                 "None (kernel default)|Let NixOS pick a driver automatically" \
                 "NVIDIA (nouveau, open-source)" \
@@ -2160,6 +2228,7 @@ step_gpu() {
                 "NVIDIA (open kernel modules)" \
                 "AMD (amdgpu)" \
                 "Intel"
+            step_back && return 0
             case "$MENU_RESULT" in
                 0) gpu_value="none" ;;
                 1) gpu_value="nouveau" ;;
@@ -2820,6 +2889,19 @@ write_branding_assets() {
 # this is what `abora config` reads/edits later), and flake.nix. Every
 # user-supplied string goes through nix_string() first since these are all
 # double-quoted Nix string literals.
+# Prints a flake.lock without the calide input and the nodes only it used, for
+# systems that did not choose CaliDE: their flake.nix has no calide input, and
+# a lock that still names it would be rewritten on the first rebuild.
+lock_without_calide() {
+    jq '
+      def reach(n; l): [n] + ([(l.nodes[n].inputs // {})[] | select(type == "string")]
+                              | map(reach(.; l)) | add // []);
+      del(.nodes[.root].inputs.calide) as $l
+      | ($l | reach($l.root; $l) | unique) as $keep
+      | $l | .nodes |= with_entries(select(.key as $k | $keep | index($k)))
+    ' "$1"
+}
+
 write_installed_flake() {
     local root="${1:-/mnt}"
     local cfgdir="${root}/etc/nixos"
@@ -2829,8 +2911,9 @@ write_installed_flake() {
     [[ -n "$branch" ]] || die "This ISO does not name a stable NixOS release. Choose the unstable release."
     [[ -f /etc/abora/target-flake.lock ]] || die "Release target-flake.lock is missing."
     # The engine checks the branch name before it goes into the flake, then
-    # writes flake.nix and abora/nixos-release.
-    flake_engine write-installed --branch "$branch" --target "$root" >>"$config_log" 2>&1 \
+    # writes flake.nix and abora/nixos-release. Only a CaliDE install gets the
+    # calide input.
+    flake_engine write-installed --branch "$branch" --desktop "$desktop_profile" --target "$root" >>"$config_log" 2>&1 \
         || die "Could not write the system flake for ${branch}. See ${config_log}."
     if [[ "$nixos_release" == "stable" ]]; then
         # No lock ships for stable: resolve the branch now, so the system starts
@@ -2838,8 +2921,14 @@ write_installed_flake() {
         lock_user_flake "$root" || die "Could not resolve ${branch} (stable needs internet). See ${install_log}."
         jq -e --arg ref "$branch" '.nodes[.nodes[.root].inputs.nixpkgs].original.ref == $ref' "${cfgdir}/flake.lock" >/dev/null 2>&1 \
             || die "The lock for ${branch} does not pin that branch. See ${install_log}."
-    else
+    elif [[ "$desktop_profile" == "calide" ]]; then
+        # The release lock pins CaliDE (beta) alongside nixpkgs.
+        jq -e '.nodes[.root].inputs.calide' /etc/abora/target-flake.lock >/dev/null 2>&1 \
+            || die "This ISO's target-flake.lock does not pin CaliDE. Choose another desktop."
         cp /etc/abora/target-flake.lock "${cfgdir}/flake.lock"
+    else
+        lock_without_calide /etc/abora/target-flake.lock > "${cfgdir}/flake.lock" \
+            || die "Could not prepare the system's flake.lock. See ${config_log}."
     fi
     if flake_engine audit "${cfgdir}/flake.nix" >>"$config_log" 2>&1; then :; else
         die "Generated flake.nix still contains a local nixpkgs path. See ${config_log}."
@@ -4170,11 +4259,13 @@ release_network() {
 
     warn "Network is not connected. Online installs use cache.nixos.org; offline installs need all Nix paths already on the ISO."
     printf '\n'
+    offer_back
     menu "Network setup" \
         "Network tools|Status, nmtui, quick Wi-Fi, and rescan" \
         "Quick Wi-Fi connect|Scan and connect with nmcli" \
         "Retry|Check network again" \
         "Continue anyway|Only works if every needed Nix path is already local"
+    step_back && return 0
     case "$MENU_RESULT" in
         0)
             network_tools_menu yes
@@ -4240,6 +4331,7 @@ release_identity() {
 
 release_locale() {
     release_header "Region"
+    offer_back
     menu "Locale" \
         "English (United States)|en_US.UTF-8" \
         "English (United Kingdom)|en_GB.UTF-8" \
@@ -4247,6 +4339,7 @@ release_locale() {
         "French|fr_FR.UTF-8" \
         "German|de_DE.UTF-8" \
         "Custom|Type manually"
+    step_back && return 0
     case "$MENU_RESULT" in
         0) locale_value="en_US.UTF-8"; language_label="English (United States)" ;;
         1) locale_value="en_GB.UTF-8"; language_label="English (United Kingdom)" ;;
@@ -4293,9 +4386,11 @@ release_desktop() {
             ok "Recommended for this ISO: ${desktop_label}."
             msg "If you picked the wrong ISO, you can choose a different desktop now."
             printf '\n'
+            offer_back
             menu "Desktop choice" \
                 "Use ${desktop_label}|Recommended for this ISO" \
                 "Choose another desktop|GNOME, COSMIC, KDE, Hyprland, and more"
+            step_back && return 0
             [[ "$MENU_RESULT" -eq 0 ]] && return 0
             ;;
     esac
@@ -4325,7 +4420,9 @@ release_all_desktops() {
         abora_sync_desktop_label "$profile"
         profiles+=("${desktop_label}|${profile}")
     done
+    offer_back
     menu "Desktop" "${profiles[@]}"
+    step_back && return 0
     desktop_profile="${profiles[$MENU_RESULT]#*|}"
     abora_sync_desktop_label "$desktop_profile"
 }
@@ -4365,9 +4462,11 @@ release_nixos() {
     release_header "NixOS release"
     msg "Which NixOS package set should this system follow? You can switch later with: anix nixos"
     printf '\n'
+    offer_back
     menu "NixOS release" \
         "Unstable (rolling)|Newest software and desktops. The ISO carries it, so it installs offline" \
         "Stable ${stable#nixos-}|Steadier: security and bug fixes only. Needs internet while installing"
+    step_back && return 0
     if [[ "$MENU_RESULT" -eq 1 ]]; then
         nixos_release="stable"
     else
@@ -4377,9 +4476,11 @@ release_nixos() {
 
 release_style() {
     release_header "Install style"
+    offer_back
     menu "How much should be installed?" \
         "Standard|Recommended — Zen browser, Flatpak, welcome and settings apps, wallpapers" \
         "Minimal|A light desktop and Abora's commands only — no browser, no Flatpak, one wallpaper"
+    step_back && return 0
     if [[ "$MENU_RESULT" -eq 1 ]]; then
         install_minimal="yes"
     else
@@ -4399,7 +4500,9 @@ release_minimal_desktop() {
         rows+=("${desktop_label}|${profile}")
     done < <(minimal_desktop_profiles)
     rows+=("Custom|Choose from every desktop Abora supports")
+    offer_back
     menu "Desktop" "${rows[@]}"
+    step_back && return 0
     if [[ "$MENU_RESULT" -lt $(( ${#rows[@]} - 1 )) ]]; then
         desktop_profile="${rows[$MENU_RESULT]#*|}"
         abora_sync_desktop_label "$desktop_profile"
@@ -4413,11 +4516,13 @@ release_gaming() {
     msg "Optional gaming support can be added now, no matter which desktop you chose."
     msg "Skipping keeps the install smaller and faster."
     printf '\n'
+    offer_back
     menu "Gaming setup" \
         "Skip gaming setup|Smallest install — add gaming later" \
         "Desktop gaming|Steam, 32-bit graphics, GameMode, MangoHud, Vulkan tools" \
         "Desktop gaming + Big Picture|Also add a controller-friendly Steam launcher" \
         "Big Picture console mode|Add a Gamescope login session for TV/controller use"
+    step_back && return 0
     case "$MENU_RESULT" in
         0)
             gaming_enabled="no"
@@ -4475,9 +4580,11 @@ release_labs() {
     msg "Labs is an experimental workspace for prototypes and risky changes."
     msg "It stays separate from normal Abora updates and downloads nothing during installation."
     printf '\n'
+    offer_back
     menu "Install Abora Labs tools?" \
         "Skip Abora Labs|Recommended for normal systems" \
         "Enable Abora Labs|Adds the opt-in 'abora labs' workspace manager"
+    step_back && return 0
     [[ "$MENU_RESULT" -eq 1 ]] && labs_enabled="yes" || labs_enabled="no"
 }
 
@@ -4521,9 +4628,11 @@ release_review() {
     else
         warn "The next step erases ${disk} and installs ${what}."
     fi
+    offer_back
     menu "Install now?" \
         "Install ${what}|Start installation with the selected disk layout" \
         "Cancel|Return to live shell"
+    step_back && return 0
     [[ "$MENU_RESULT" -eq 0 ]] || exit 1
 }
 
@@ -4586,9 +4695,11 @@ release_config_source() {
     release_header "What to install"
     msg "Abora sets up the disk either way. Choose what goes on it."
     printf '\n'
+    offer_back
     menu "Install" \
         "Abora OS|Recommended — Abora's desktop, apps, updates and tools" \
         "My own NixOS flake|Your configuration from GitHub, GitLab or any Git server"
+    step_back && return 0
     if [[ "$MENU_RESULT" -eq 0 ]]; then
         config_source="abora"
         return 0
@@ -4884,27 +4995,76 @@ install_from_flake() {
     printf '\n'
 }
 
-release_install_flow() {
-    abora_sync_desktop_label "${abora_default_desktop:-${abora_edition:-cosmic}}"
-    release_welcome
-    release_network
-    release_config_source
+# A flake install leaves the step list here and runs its own flow.
+release_source_branch() {
     if [[ "$config_source" == "flake" ]]; then
         release_flake_flow
-        return
+        STEP_RESULT="done"
     fi
-    release_disk
-    release_identity
-    release_locale
-    release_style
-    release_nixos
-    release_desktop
-    step_gpu
-    release_gaming
-    release_labs
-    release_apps
-    release_preflight
-    release_review
+}
+
+# Steps Back can return to. The others (network check, preflight, the
+# flake/apps branches) only show status or act, so going back skips them.
+# Welcome, disk and identity have no Back of their own, so Back stops at them.
+RELEASE_BACK_TARGETS=" release_welcome release_config_source release_disk release_identity release_locale release_style release_nixos release_desktop step_gpu release_gaming release_labs "
+RELEASE_BACK_STOPS=" release_welcome release_disk release_identity "
+
+# Runs the release install steps in order. A step that sets STEP_RESULT=back
+# moves to the previous step that asks something; one that sets
+# STEP_RESULT=done ends the flow.
+run_release_steps() {
+    local -a steps=("$@")
+    local i=0 dir=1 step
+    BACK_NAV=1
+    while (( i < ${#steps[@]} )); do
+        step="${steps[$i]}"
+        if (( dir < 0 )) && [[ "$RELEASE_BACK_TARGETS" != *" $step "* ]]; then
+            i=$(( i - 1 ))
+            if (( i < 0 )); then i=0; dir=1; fi
+            continue
+        fi
+        STEP_RESULT=""
+        STEP_OFFERED=0
+        "$step"
+        if [[ "$STEP_RESULT" == "done" ]]; then
+            BACK_NAV=0
+            return 0
+        elif [[ "$STEP_RESULT" == "back" ]]; then
+            dir=-1
+        elif (( dir < 0 )) && [[ "$STEP_OFFERED" == 0 && "$RELEASE_BACK_STOPS" != *" $step "* ]]; then
+            # Going back through a step that asked nothing this time (no stable
+            # NixOS branch, a GPU detected without a choice): keep going.
+            :
+        else
+            dir=1
+        fi
+        i=$(( i + dir ))
+        if (( i < 0 )); then i=0; dir=1; fi
+    done
+    BACK_NAV=0
+    return 0
+}
+
+release_install_flow() {
+    abora_sync_desktop_label "${abora_default_desktop:-${abora_edition:-cosmic}}"
+    run_release_steps \
+        release_welcome \
+        release_network \
+        release_config_source \
+        release_source_branch \
+        release_disk \
+        release_identity \
+        release_locale \
+        release_style \
+        release_nixos \
+        release_desktop \
+        step_gpu \
+        release_gaming \
+        release_labs \
+        release_apps \
+        release_preflight \
+        release_review
+    [[ "$config_source" == "flake" ]] && return 0
     run_install
     page_done
 }
@@ -4922,10 +5082,13 @@ main() {
     if [[ "${batch_mode:-0}" -eq 1 ]]; then
         [[ -n "$batch_params_file" && -f "$batch_params_file" ]] \
             || { printf 'ERROR: batch params file not found: %s\n' "$batch_params_file" >&2; exit 1; }
+        # Live-system defaults first, then the params file, so the file wins:
+        # detecting after it reset the chosen timezone and keyboard to the
+        # live ISO's (UTC, us).
+        detect_defaults 2>/dev/null || true
         # shellcheck source=/dev/null
         source "$batch_params_file"
         trap 'cleanup_target 2>/dev/null || true' EXIT
-        detect_defaults 2>/dev/null || true
         : > "$install_log"
         printf '[batch] Starting Abora OS installation\n'
         printf '[batch] disk=%s hostname=%s desktop=%s\n' \

@@ -31,7 +31,7 @@ from pathlib import Path
 
 from abora_release import repo_root
 
-RELEASE_SHORT = "v4.2 Solstice"
+RELEASE_SHORT = "v4.2.5 Solstice"
 
 # Every profile must be representable by the CLI and the Nix option types.
 PROFILE_LISTS = ("scripts/anix.sh", "scripts/abora-config.sh", "nix/modules/abora-options.nix", "nix/modules/anix.nix")
@@ -264,6 +264,15 @@ class DesktopCheck:
                 self.fail(f"desktop list missing {profile}: {relative}")
 
     def render(self, profile: Profile, pkgs_path: str) -> str:
+        config_block = profile.config_block
+        if profile.name == "calide":
+            # The real package is external. Give NixOS the session metadata it
+            # validates, without compiling CaliDE during this profile check.
+            config_block += '''
+    abora.calide.package = pkgs.hello.overrideAttrs (old: {
+      passthru = (old.passthru or {}) // { providedSessions = [ "cali" ]; };
+    });
+'''
         return TEMPLATE.format(
             pkgs_path=pkgs_path,
             staged=self.staged,
@@ -272,7 +281,7 @@ class DesktopCheck:
             variant_id=profile.variant_id,
             profile=profile.name,
             bootloader_background=self.repo / "assets/bootloader/limine-background.png",
-            config_block=profile.config_block,
+            config_block=config_block,
             packages=profile.packages,
         )
 

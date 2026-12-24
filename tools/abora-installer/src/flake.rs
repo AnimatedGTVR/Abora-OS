@@ -227,22 +227,38 @@ pub fn branch_ok(branch: &str) -> bool {
             .all(|b| b.is_ascii_digit())
 }
 
-/// The `flake.nix` of a plain Abora install on a nixpkgs branch.
-pub fn installed_flake_nix(branch: &str) -> Result<String, String> {
+/// Where installed systems get CaliDE (beta). The release's flake.lock pins it.
+pub const CALIDE_FLAKE_URL: &str =
+    "github:CaliDE-Foundation/DE?ref=codex/calide-abora-install-20261220";
+
+/// The `flake.nix` of a plain Abora install on a nixpkgs branch. Only a system
+/// that chose CaliDE gets the calide input, so no other install fetches it.
+pub fn installed_flake_nix(branch: &str, calide: bool) -> Result<String, String> {
     if !branch_ok(branch) {
         return Err(format!(
             "{branch:?} is not a NixOS release branch (expected nixos-unstable or nixos-YY.MM)"
         ));
     }
+    let (calide_inputs, calide_arg, special_args) = if calide {
+        (
+            format!(
+                "  inputs.calide.url = \"{CALIDE_FLAKE_URL}\";\n  inputs.calide.inputs.nixpkgs.follows = \"nixpkgs\";\n"
+            ),
+            "calide, ",
+            "        specialArgs.calidePackage = calide.packages.x86_64-linux.calide;\n",
+        )
+    } else {
+        (String::new(), "", "")
+    };
     Ok(format!(
         r#"{{
   description = "Abora installed system";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/{branch}";
-  outputs = {{ nixpkgs, ... }}: {{
+{calide_inputs}  outputs = {{ nixpkgs, {calide_arg}... }}: {{
     nixosConfigurations = {{
       abora = nixpkgs.lib.nixosSystem {{
         system = "x86_64-linux";
-        modules = [
+{special_args}        modules = [
           ./configuration.nix
         ];
       }};
@@ -293,13 +309,16 @@ mod tests {
         ] {
             assert!(!branch_ok(bad), "{bad:?}");
         }
-        assert!(installed_flake_nix("nixos-26.05\"; rm -rf /").is_err());
+        assert!(installed_flake_nix("nixos-26.05\"; rm -rf /", false).is_err());
     }
 
     #[test]
     fn installed_flake_follows_the_branch_and_keeps_its_shape() {
-        let text = installed_flake_nix("nixos-26.05").unwrap();
+        let text = installed_flake_nix("nixos-26.05", false).unwrap();
         assert!(text.contains("inputs.nixpkgs.url = \"github:NixOS/nixpkgs/nixos-26.05\";"));
+        // Systems without CaliDE never fetch it.
+        assert!(!text.contains("calide"));
+        assert!(text.contains("outputs = { nixpkgs, ... }: {"));
         assert!(
             text.contains("abora = nixpkgs.lib.nixosSystem {")
                 && text.contains("./configuration.nix")
@@ -310,6 +329,16 @@ mod tests {
             "braces balance"
         );
         assert!(text.starts_with("{\n") && text.ends_with("}\n"));
+    }
+
+    #[test]
+    fn installed_flake_carries_calide_only_when_chosen() {
+        let text = installed_flake_nix("nixos-unstable", true).unwrap();
+        assert!(text.contains(&format!("inputs.calide.url = \"{CALIDE_FLAKE_URL}\";")));
+        assert!(text.contains("inputs.calide.inputs.nixpkgs.follows = \"nixpkgs\";"));
+        assert!(text.contains("outputs = { nixpkgs, calide, ... }: {"));
+        assert!(text.contains("specialArgs.calidePackage = calide.packages.x86_64-linux.calide;"));
+        assert_eq!(text.matches('{').count(), text.matches('}').count());
     }
 
     #[test]

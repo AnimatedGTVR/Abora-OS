@@ -1,5 +1,63 @@
 {
   "nodes": {
+    "calide": {
+      "inputs": {
+        "godbus": "godbus",
+        "gvdb": "gvdb",
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "sookie": "sookie"
+      },
+      "locked": {
+        "lastModified": 1797809373,
+        "narHash": "sha256-7/JgJz8XtlrXffcee+8n/n+quoULJb4AVFg6OnrWuSg=",
+        "owner": "CaliDE-Foundation",
+        "repo": "DE",
+        "rev": "72e6efd6f8a8eaa87d8f87bc1b624d30041669a9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "CaliDE-Foundation",
+        "ref": "codex/calide-abora-install-20261220",
+        "repo": "DE",
+        "type": "github"
+      }
+    },
+    "godbus": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1645962827,
+        "narHash": "sha256-JSPtmkGEStBEVrKGszeLCb7P38SzQKgMiDC3eDppXs0=",
+        "owner": "godbus",
+        "repo": "dbus",
+        "rev": "e523abc905595cf17fb0001a7d77eaaddfaa216d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "godbus",
+        "ref": "v5.1.0",
+        "repo": "dbus",
+        "type": "github"
+      }
+    },
+    "gvdb": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1725181085,
+        "narHash": "sha256-c56yOepnKPEYFcU1B1TrDl8ydU0JU+z6R8siAQP4d2A=",
+        "ref": "HEAD",
+        "rev": "b54bc5da25127ef416858a3ad92e57159ff565b3",
+        "revCount": 95,
+        "type": "git",
+        "url": "https://gitlab.gnome.org/GNOME/gvdb.git"
+      },
+      "original": {
+        "rev": "b54bc5da25127ef416858a3ad92e57159ff565b3",
+        "type": "git",
+        "url": "https://gitlab.gnome.org/GNOME/gvdb.git"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1793110635,
@@ -18,7 +76,25 @@
     },
     "root": {
       "inputs": {
+        "calide": "calide",
         "nixpkgs": "nixpkgs"
+      }
+    },
+    "sookie": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797744339,
+        "narHash": "sha256-DTw++oh3i/KOJSMZMDyPkeiqqK0CLFCSYqefsiUCZv8=",
+        "owner": "CaliDE-Foundation",
+        "repo": "Sookie",
+        "rev": "5ec8ad921054841a58ce4c8193de25f44468bf89",
+        "type": "github"
+      },
+      "original": {
+        "owner": "CaliDE-Foundation",
+        "ref": "codex/sookie-shared-files-20261220",
+        "repo": "Sookie",
+        "type": "github"
       }
     }
   },

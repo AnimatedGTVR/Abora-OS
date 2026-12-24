@@ -15,6 +15,15 @@ source "$repo_dir/scripts/abora-desktop-profiles.sh"
 gnome_config_block="$(abora_desktop_config_block gnome us abora)"
 
 gnome_package_block="$(abora_desktop_package_block gnome)"
+calide_config_block="$(abora_desktop_config_block calide us abora)"
+
+if ! abora_supported_desktop_profiles | grep -qx calide \
+  || ! grep -q 'abora.desktop = "calide"' <<<"$calide_config_block" \
+  || ! grep -q 'CaliDE' <(desktop_label="" desktop_variant_id=""; abora_sync_desktop_label calide; printf '%s' "$desktop_label"); then
+  fail "runtime: CaliDE profile is missing from the desktop selector or config"
+else
+  pass "runtime: CaliDE profile is selectable and emits its Abora setting"
+fi
 
 if printf '%s\n' "$gnome_config_block" | grep -q "environment.systemPackages"; then
   fail "runtime: desktop config block contains environment.systemPackages"

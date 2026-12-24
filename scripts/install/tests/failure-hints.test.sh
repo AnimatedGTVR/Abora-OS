@@ -48,6 +48,12 @@ expect_hint "hash mismatch: NAR hash of a store path" "error: NAR hash mismatch 
 expect_hint "hash mismatch: a GitHub flake input changed upstream" "error: NAR hash mismatch in input 'github:NixOS/nixpkgs/abc'" "didn't match the hash Abora pins"
 expect_hint "hash mismatch: the installer's own config" "error: NAR hash mismatch in input path:/mnt/etc/nixos" "Abora installer bug"
 expect_hint "disk error" 'blk_update_request: I/O error, dev sda, sector 4096' "disk reported errors"
+# A VM's empty floppy drive logs I/O errors on every boot; that is not the disk.
+if hint_for $'I/O error, dev fd0, sector 0 op 0x0:(READ)\nsookie> meson.build:121:32: ERROR: Dependency lookup failed' | grep -q "disk reported errors"; then
+  fail "floppy (fd0) I/O errors are not blamed on the disk"
+else
+  pass "floppy (fd0) I/O errors are not blamed on the disk"
+fi
 expect_hint "build timed out" 'error: build of /nix/store/x.drv timed out after 5400 seconds' "no output for a very long time"
 
 # A log with nothing recognisable gives no hint (and a non-zero exit), rather than a wrong guess.

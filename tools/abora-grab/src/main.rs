@@ -17,6 +17,7 @@ Usage:
   grab <app>...              install (also: grab install <app>...)
   grab remove <app>...       uninstall, from wherever it was installed
   grab search <words>        list matches from every source
+  grab list                  show the apps installed from every source
   grab info <app>            show where grab would get it, and the exact command
   grab providers             show which sources this system has
 
@@ -71,6 +72,7 @@ fn parse(raw: Vec<String>) -> Result<Args, String> {
                     "search" | "find" => "search".into(),
                     "info" | "explain" | "check" => "info".into(),
                     "providers" | "sources" => "providers".into(),
+                    "list" | "ls" | "installed" => "list".into(),
                     _ => {
                         args.names.push(word.into());
                         "install".into()
@@ -270,6 +272,32 @@ fn every(names: &[String], mut f: impl FnMut(&str) -> bool) -> bool {
     ok
 }
 
+fn list_installed(a: &Args, runner: &mut dyn Runner) {
+    for kind in grab::available(runner) {
+        if a.only.is_some_and(|only| only != kind) {
+            continue;
+        }
+        let apps = providers::installed_all(kind, runner);
+        let source = if kind == Kind::Nix {
+            providers::nix_flavor(runner)
+        } else {
+            kind.program()
+        };
+        if apps.is_empty() {
+            println!("{source}: nothing installed");
+            continue;
+        }
+        println!("{source}:");
+        for (id, name) in apps {
+            if id == name {
+                println!("  {id}");
+            } else {
+                println!("  {name} ({id})");
+            }
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let a = match parse(std::env::args().skip(1).collect()) {
         Ok(a) => a,
@@ -289,6 +317,10 @@ fn main() -> ExitCode {
             true
         }
         "search" => search(&a, &mut runner),
+        "list" => {
+            list_installed(&a, &mut runner);
+            true
+        }
         "info" => a.names.iter().all(|n| info(n, &a, &mut runner)),
         "remove" => every(&a.names, |n| remove(n, &a, &mut runner)),
         _ => every(&a.names, |n| install(n, &a, &mut runner)),
@@ -317,6 +349,9 @@ mod tests {
         assert_eq!(a.command, "install");
         assert_eq!(a.names, ["zen-browser", "htop"]);
         assert_eq!(args(&["rm", "htop"]).command, "remove");
+        // `list` is a command, not an app called "list".
+        assert_eq!(args(&["list"]).command, "list");
+        assert!(args(&["list"]).names.is_empty());
         assert_eq!(
             args(&["--provider", "lix", "search", "x"]).only,
             Some(Kind::Nix)
@@ -388,6 +423,29 @@ mod tests {
     fn already_installed_apps_are_left_alone() {
         let mut f = runner(&[("flatpak list", Ok("app.zen_browser.zen\tZen Browser\n"))]);
         assert!(install("zen-browser", &args(&["zen-browser"]), &mut f));
+        assert!(f.ran.is_empty());
+    }
+
+    #[test]
+    fn list_reads_every_source_and_changes_nothing() {
+        let mut f = runner(&[
+            (
+                "nix --extra-experimental-features nix-command flakes profile list",
+                Ok(r#"{"elements":{"gzdoom":{},"vlc":{}}}"#),
+            ),
+            ("flatpak list", Ok("app.zen_browser.zen\tZen Browser\n")),
+        ]);
+        let nix = providers::installed_all(Kind::Nix, &mut f);
+        let flatpak = providers::installed_all(Kind::Flatpak, &mut f);
+        assert_eq!(
+            nix.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
+            ["gzdoom", "vlc"]
+        );
+        assert_eq!(
+            flatpak,
+            [("app.zen_browser.zen".to_string(), "Zen Browser".to_string())]
+        );
+        list_installed(&args(&["list"]), &mut f);
         assert!(f.ran.is_empty());
     }
 
