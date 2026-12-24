@@ -20,7 +20,8 @@ Released: **December 24, 2026** · Tag: `v4.2.5` · Channel: `stable`
   repository, so it adds no delay while it's unused. `ABORA_REPO_GIT_URL` and `ABORA_REPO_GIT_URLS` still
   override both.
 - **The installer has a Back button.** Every question in the installer, and the final review, can go back to
-  the previous question, instead of a wrong pick meaning a reboot.
+  the previous question, instead of a wrong pick meaning a reboot. Installing your own flake has no Back yet:
+  its review offers only Install or Cancel.
 - **Install failures keep more evidence.** When the installed system fails to build, the install log now also
   records the target disk's free space, inodes, mount options and recent kernel errors, which tell a full or
   read-only disk apart from a build bug.

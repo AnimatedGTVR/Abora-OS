@@ -4844,6 +4844,10 @@ release_flake_password() {
 }
 
 release_flake_flow() {
+    # This flow runs inside the step runner (via release_source_branch) but has
+    # no steps of its own to go back to. Without this, the review offered Back,
+    # and choosing it fell through to run_install and erased the disk.
+    BACK_NAV=0
     starter_apps_bundle="none"
     gaming_enabled="no"
     release_disk
@@ -4851,6 +4855,8 @@ release_flake_flow() {
     release_flake_password
     release_preflight
     release_review
+    # Never install on anything but an explicit Install choice.
+    [[ "$STEP_RESULT" != "back" ]] || exit 1
     run_install
     page_done
 }
